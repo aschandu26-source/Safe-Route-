@@ -126,7 +126,7 @@
         </button>
 
         <!-- Zone 2: Primary View Switcher -->
-        <nav aria-label="Primary Views" class="flex items-center gap-2 sm:gap-6">
+        <nav aria-label="Primary Views" class="flex items-center gap-2 sm:gap-5 overflow-x-auto custom-scrollbar">
           <button
             id="tabMapBtn"
             type="button"
@@ -142,6 +142,14 @@
             class="view-tab px-3 py-2 text-sm font-medium border-b-2 border-transparent text-slate-300 hover:text-white transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
           >
             Analytics &amp; Impact
+          </button>
+          <button
+            id="tabAdminBtn"
+            type="button"
+            data-view="admin"
+            class="view-tab px-3 py-2 text-sm font-medium border-b-2 border-transparent text-slate-300 hover:text-white transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+          >
+            Admin Dashboard
           </button>
         </nav>
 
@@ -261,6 +269,22 @@
               <i data-lucide="flame" class="w-3.5 h-3.5"></i>
               <span>Risk Heatmap</span>
             </button>
+            <button
+              id="toggleRiskZonesBtn"
+              type="button"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[34px] rounded-md text-xs font-medium text-slate-700 hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0"
+            >
+              <i data-lucide="radar" class="w-3.5 h-3.5"></i>
+              <span>Risk Zones</span>
+            </button>
+            <button
+              id="toggleNearbyAlertsBtn"
+              type="button"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[34px] rounded-md text-xs font-medium text-slate-700 hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0"
+            >
+              <i data-lucide="bell-ring" class="w-3.5 h-3.5"></i>
+              <span>Nearby Alerts</span>
+            </button>
           </div>
 
           <div id="gridZoomControls" class="inline-flex items-center bg-white border border-slate-200 rounded-lg p-1 shadow-sm">
@@ -302,6 +326,36 @@
           <button id="dismissGoogleNoticeBtn" type="button" class="text-slate-400 hover:text-slate-700 shrink-0" aria-label="Dismiss notice">
             <i data-lucide="x" class="w-3.5 h-3.5"></i>
           </button>
+        </div>
+
+        <!-- Nearby Verified Hazard Alert Banner (Geolocation Proximity HUD) -->
+        <div
+          id="nearbyAlertBanner"
+          class="hidden absolute top-16 left-3 z-20 max-w-lg bg-white/95 backdrop-blur-sm border border-amber-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-800 shadow-md flex items-start justify-between gap-3"
+          role="status"
+          aria-live="polite"
+        >
+          <div class="flex items-start gap-2.5 min-w-0">
+            <span id="nearbyAlertIconWrap" class="w-7 h-7 rounded-lg bg-amber-100 text-[#B45309] flex items-center justify-center shrink-0 mt-0.5">
+              <i data-lucide="bell-ring" class="w-4 h-4"></i>
+            </span>
+            <div class="min-w-0 space-y-0.5">
+              <p id="nearbyAlertTitle" class="font-display font-semibold text-xs text-slate-900">Scanning nearby verified hazards...</p>
+              <p id="nearbyAlertDetails" class="text-[11px] text-slate-600 leading-snug"></p>
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button
+              id="focusNearbyHazardBtn"
+              type="button"
+              class="hidden px-2.5 py-1 rounded-md bg-[#0F172A] hover:bg-slate-800 text-white text-[11px] font-semibold whitespace-nowrap"
+            >
+              Focus Pin
+            </button>
+            <button id="dismissNearbyAlertBtn" type="button" class="p-1 rounded text-slate-400 hover:text-slate-700" aria-label="Dismiss alert">
+              <i data-lucide="x" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
         </div>
 
         <!-- Live Google Maps Container (explicit full height to prevent 0x0 collapse) -->
@@ -530,6 +584,9 @@
               <!-- Heatmap Layer (Toggled via Risk Heatmap button) -->
               <g id="heatmapLayer" class="hidden pointer-events-none"></g>
 
+              <!-- Predictive Risk Zones Layer (0-100 Score Badges & Radius Rings) -->
+              <g id="riskZonesLayer" class="hidden"></g>
+
               <!-- Safe Route Recommender SVG Paths Layer -->
               <g id="routePathsLayer" class="pointer-events-none"></g>
 
@@ -726,14 +783,132 @@
       <section class="bg-white border border-slate-200 rounded-xl p-5 sm:p-6">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
           <div>
-            <h2 class="font-display font-semibold text-base text-slate-900">Resolution &amp; Escalation Pipeline</h2>
-            <p class="text-xs text-slate-500 mt-0.5">Reports crossing 5 community confirmations automatically qualify for BBMP escalation</p>
+            <h2 class="font-display font-semibold text-base text-slate-900">Resolution &amp; Repair Pipeline</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Live counts across Reported, Verified, Assigned, In Progress, and Resolved stages</p>
           </div>
         </div>
-        <div id="pipelineContainer" class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div id="pipelineContainer" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
           <!-- Populated dynamically -->
         </div>
       </section>
+    </main>
+
+    <!-- VIEW 3: ADMIN DASHBOARD -->
+    <main id="adminView" class="hidden flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-5">
+        <div>
+          <h1 class="font-display font-bold text-2xl sm:text-3xl text-slate-900 tracking-tight">
+            Municipal Admin &amp; Repair Control
+          </h1>
+          <p class="text-sm text-slate-600 mt-1">
+            Live triage, high-risk corridor zones, repair status tracking, and after-repair photo verification.
+          </p>
+        </div>
+        <div id="adminSessionBar" class="flex items-center gap-2.5">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+
+      <!-- Admin Auth Gate (First-Run Claim or Sign In) -->
+      <section id="adminAuthSection" class="max-w-lg mx-auto bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-4">
+        <div class="flex items-start gap-3">
+          <span class="w-10 h-10 rounded-lg bg-[#0F172A] text-white flex items-center justify-center shrink-0">
+            <i data-lucide="shield-check" class="w-5 h-5"></i>
+          </span>
+          <div>
+            <h2 id="adminAuthTitle" class="font-display font-bold text-lg text-slate-900">Municipal Admin Access</h2>
+            <p id="adminAuthSubtitle" class="text-xs text-slate-600 mt-0.5">Sign in with authorized admin credentials to assign crews and upload repair evidence.</p>
+          </div>
+        </div>
+
+        <form id="adminAuthForm" class="space-y-3.5">
+          <div>
+            <label for="adminEmailInput" class="block text-xs font-semibold text-slate-700 mb-1">Admin Email</label>
+            <input
+              id="adminEmailInput"
+              type="email"
+              required
+              placeholder="admin@saferoute.civic"
+              class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+            />
+          </div>
+          <div>
+            <label for="adminPasswordInput" class="block text-xs font-semibold text-slate-700 mb-1">Password / Passcode</label>
+            <input
+              id="adminPasswordInput"
+              type="password"
+              required
+              minlength="6"
+              placeholder="Enter password (min 6 characters)"
+              class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+            />
+          </div>
+          <div id="adminConfirmPasswordWrap" class="hidden">
+            <label for="adminPasswordConfirmInput" class="block text-xs font-semibold text-slate-700 mb-1">Confirm Password</label>
+            <input
+              id="adminPasswordConfirmInput"
+              type="password"
+              minlength="6"
+              placeholder="Re-enter password"
+              class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+            />
+          </div>
+          <p id="adminAuthError" class="hidden text-xs font-medium text-[#DC2626]"></p>
+          <button
+            id="adminAuthSubmitBtn"
+            type="submit"
+            class="w-full px-4 py-2.5 min-h-[40px] rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-sm font-semibold transition-colors"
+          >
+            Sign In to Admin Dashboard
+          </button>
+        </form>
+      </section>
+
+      <!-- Authorized Admin Workspace -->
+      <div id="adminWorkspace" class="hidden space-y-6">
+        <section id="adminKpiGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+          <!-- Populated dynamically from SQLite analytics -->
+        </section>
+
+        <section class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+          <!-- Repair Queue & Before/After Evidence Control -->
+          <div class="xl:col-span-2 bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col">
+            <div class="p-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="font-display font-semibold text-base text-slate-900">Repair Queue &amp; Evidence Management</h2>
+                <p class="text-xs text-slate-500 mt-0.5">Update statuses (Reported → Verified → Assigned → In Progress → Resolved) and attach after-repair photos</p>
+              </div>
+              <div id="adminQueueFilters" class="flex items-center gap-1.5 overflow-x-auto">
+                <button type="button" data-admin-filter="all" class="admin-filter-btn px-2.5 py-1.5 rounded-md bg-slate-900 text-white text-xs font-medium whitespace-nowrap">All</button>
+                <button type="button" data-admin-filter="reported" class="admin-filter-btn px-2.5 py-1.5 rounded-md bg-slate-100 text-slate-700 text-xs font-medium whitespace-nowrap">Pending</button>
+                <button type="button" data-admin-filter="critical" class="admin-filter-btn px-2.5 py-1.5 rounded-md bg-slate-100 text-slate-700 text-xs font-medium whitespace-nowrap">Critical</button>
+                <button type="button" data-admin-filter="active_repair" class="admin-filter-btn px-2.5 py-1.5 rounded-md bg-slate-100 text-slate-700 text-xs font-medium whitespace-nowrap">In Repair</button>
+                <button type="button" data-admin-filter="resolved" class="admin-filter-btn px-2.5 py-1.5 rounded-md bg-slate-100 text-slate-700 text-xs font-medium whitespace-nowrap">Resolved</button>
+              </div>
+            </div>
+            <div id="adminQueueList" class="divide-y divide-slate-200 max-h-[560px] overflow-y-auto custom-scrollbar">
+              <!-- Populated dynamically -->
+            </div>
+          </div>
+
+          <!-- Right Column: Repair Editor + High-Risk Predictive Zones -->
+          <div class="space-y-6">
+            <div id="adminRepairEditorCard" class="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+              <!-- Populated dynamically when an admin picks a hazard -->
+            </div>
+
+            <div class="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+              <div class="flex items-center justify-between gap-2">
+                <h2 class="font-display font-semibold text-base text-slate-900">High-Risk Locations (0–100)</h2>
+                <span class="text-xs font-mono tabular-nums text-slate-500">Live Model</span>
+              </div>
+              <div id="adminRiskZonesList" class="space-y-2.5">
+                <!-- Populated dynamically -->
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
     </main>
 
     <!-- 3-STEP REPORT A HAZARD MODAL -->
@@ -772,6 +947,68 @@
 
         <!-- Modal Body -->
         <div class="p-5 overflow-y-auto custom-scrollbar flex-1 space-y-5">
+          <!-- KANNADA & ENGLISH VOICE REPORTING BAR -->
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="w-7 h-7 rounded-lg bg-[#0F172A] text-white flex items-center justify-center shrink-0">
+                  <i data-lucide="mic" class="w-3.5 h-3.5"></i>
+                </span>
+                <div>
+                  <p class="text-xs font-semibold text-slate-900">Voice Hazard Reporting (English / ಕನ್ನಡ)</p>
+                  <p class="text-[11px] text-slate-500">Speak or paste a voice note; AI structures category, severity &amp; details for review</p>
+                </div>
+              </div>
+              <div class="inline-flex items-center bg-white border border-slate-200 rounded-lg p-0.5 text-[11px]">
+                <button type="button" data-voice-lang="en-IN" class="voice-lang-btn px-2 py-1 rounded font-semibold bg-slate-900 text-white">English</button>
+                <button type="button" data-voice-lang="kn-IN" class="voice-lang-btn px-2 py-1 rounded font-medium text-slate-600 hover:text-slate-900">ಕನ್ನಡ</button>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <button
+                id="voiceRecordBtn"
+                type="button"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[34px] rounded-md bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold transition-colors"
+              >
+                <i data-lucide="mic" class="w-3.5 h-3.5"></i>
+                <span id="voiceRecordBtnLabel">Start Voice Recording</span>
+              </button>
+              <div class="flex-1 min-w-[180px] flex items-center gap-1.5">
+                <input
+                  id="voiceTextFallbackInput"
+                  type="text"
+                  placeholder="Or type/dictate in English or ಕನ್ನಡ..."
+                  class="flex-1 px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                />
+                <button
+                  id="voiceParseTextBtn"
+                  type="button"
+                  class="px-2.5 py-1.5 min-h-[32px] rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-xs font-medium text-slate-700 whitespace-nowrap"
+                >
+                  Structure Text
+                </button>
+              </div>
+            </div>
+
+            <p id="voiceStatusText" class="hidden text-[11px] font-medium"></p>
+
+            <div id="voicePreviewCard" class="hidden bg-white border border-blue-200 rounded-lg p-2.5 space-y-1.5 text-xs">
+              <div class="flex items-center justify-between gap-2">
+                <span id="voiceDetectedMeta" class="font-semibold text-[#2563EB]">Structured from Voice</span>
+                <button
+                  id="applyVoiceReportBtn"
+                  type="button"
+                  class="px-2.5 py-1 rounded bg-[#2563EB] hover:bg-blue-700 text-white text-[11px] font-semibold"
+                >
+                  Confirm &amp; Fill Form
+                </button>
+              </div>
+              <p id="voiceTranscriptPreview" class="text-[11px] text-slate-600 italic"></p>
+              <p id="voiceStructuredPreview" class="text-[11px] text-slate-800 font-medium"></p>
+            </div>
+          </div>
+
           <!-- STEP 1 -->
           <div id="reportStep1" class="space-y-5">
             <div>
@@ -883,12 +1120,22 @@
             </div>
 
             <div>
-              <div class="flex items-center justify-between mb-1.5">
-                <label class="text-sm font-semibold text-slate-800">Photo Evidence</label>
-                <label class="cursor-pointer text-xs font-semibold text-[#2563EB] hover:underline">
-                  Upload Photo
-                  <input id="formPhotoInput" type="file" accept="image/*" class="hidden" />
-                </label>
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                <label class="text-sm font-semibold text-slate-800">Photo Evidence &amp; AI Hazard Detection</label>
+                <div class="flex items-center gap-2.5">
+                  <button
+                    id="analyzePhotoAiBtn"
+                    type="button"
+                    class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors"
+                  >
+                    <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                    <span id="analyzePhotoAiBtnLabel">Scan with Gemini Vision</span>
+                  </button>
+                  <label class="cursor-pointer text-xs font-semibold text-[#2563EB] hover:underline">
+                    Upload Photo
+                    <input id="formPhotoInput" type="file" accept="image/jpeg,image/png,image/webp,image/*" class="hidden" />
+                  </label>
+                </div>
               </div>
               <div class="border border-slate-200 rounded-lg overflow-hidden bg-slate-50 flex items-center gap-3 p-2.5">
                 <img
@@ -900,7 +1147,41 @@
                 />
                 <div class="text-xs text-slate-600 space-y-1">
                   <p id="formPhotoCaption" class="font-medium text-slate-800">Matched category field photo attached</p>
-                  <p class="text-slate-500">Upload a custom photo from your device or submit with the geo-tagged preview.</p>
+                  <p class="text-slate-500">Upload a road photo to run Gemini Vision detection for potholes, cracks, waterlogging, or broken lights.</p>
+                </div>
+              </div>
+
+              <!-- AI Detection Loading & Review Panel -->
+              <div id="aiVisionStatusBox" class="hidden mt-2 p-2.5 rounded-lg bg-blue-50 border border-blue-200 text-xs text-[#1E40AF] flex items-center gap-2">
+                <i data-lucide="loader-2" class="w-4 h-4 animate-spin shrink-0"></i>
+                <span id="aiVisionStatusText">Analyzing road photograph with Gemini Vision...</span>
+              </div>
+
+              <div id="aiVisionReviewCard" class="hidden mt-2.5 p-3 rounded-lg bg-amber-50/70 border border-amber-300 space-y-2 text-xs">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="inline-flex items-center gap-1.5 font-semibold text-[#B45309]">
+                    <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                    AI Prediction (Unverified — Please Confirm)
+                  </span>
+                  <span id="aiVisionConfidenceBadge" class="font-mono tabular-nums font-semibold text-slate-700"></span>
+                </div>
+                <p id="aiVisionSummaryText" class="text-slate-800 font-medium"></p>
+                <p id="aiVisionIssuesText" class="text-[11px] text-slate-600"></p>
+                <div class="flex flex-wrap items-center gap-2 pt-1">
+                  <button
+                    id="confirmAiSuggestionBtn"
+                    type="button"
+                    class="px-3 py-1.5 rounded-md bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold"
+                  >
+                    Confirm &amp; Apply Suggestion
+                  </button>
+                  <button
+                    id="dismissAiSuggestionBtn"
+                    type="button"
+                    class="px-2.5 py-1.5 rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-xs font-medium text-slate-700"
+                  >
+                    Edit Manually
+                  </button>
                 </div>
               </div>
             </div>
@@ -917,6 +1198,7 @@
                 </div>
                 <span id="reviewGps" class="text-xs font-mono tabular-nums text-slate-500 shrink-0"></span>
               </div>
+              <p id="reviewAiProvenance" class="hidden text-[11px] font-semibold text-[#B45309] bg-amber-50 border border-amber-200 rounded px-2.5 py-1.5"></p>
               <p id="reviewDesc" class="text-sm text-slate-700 leading-relaxed"></p>
               <img
                 id="reviewPhoto"
@@ -927,7 +1209,7 @@
               />
             </div>
             <p class="text-xs text-slate-500">
-              Submitting places this marker on the live community map immediately. Five neighborhood confirmations automatically escalate it for municipal review.
+              Submitting places this marker on the live database map immediately as Reported (unverified). Five community confirmations verify and escalate it.
             </p>
           </div>
         </div>
@@ -1049,16 +1331,35 @@
 
         const STATUS_META = {
           reported: { label: 'Reported', icon: 'clock', textClass: 'text-slate-600' },
-          verified: { label: 'Community Verified', icon: 'shield-check', textClass: 'text-[#2563EB]' },
-          forwarded: { label: 'Forwarded to Civic Body', icon: 'send', textClass: 'text-[#B45309]' },
+          verified: { label: 'Verified', icon: 'shield-check', textClass: 'text-[#2563EB]' },
+          assigned: { label: 'Assigned', icon: 'user-check', textClass: 'text-[#B45309]' },
+          in_progress: { label: 'In Progress', icon: 'wrench', textClass: 'text-[#EA580C]' },
           resolved: { label: 'Resolved', icon: 'check-circle-2', textClass: 'text-[#10B981]' },
         };
 
+        const REPAIR_STAGES = ['reported', 'verified', 'assigned', 'in_progress', 'resolved'];
         const VERIFICATION_THRESHOLD = 5;
 
-        // ------------------------------------------------------------------
-        // Pre-Populated Bengaluru Community Hazards (10 Realistic Entries)
-        // ------------------------------------------------------------------
+        function normalizeHazardStatus(status) {
+          if (status === 'forwarded') return 'assigned';
+          return REPAIR_STAGES.includes(status) ? status : 'reported';
+        }
+
+        function getBrowserClientId() {
+          try {
+            let cid = localStorage.getItem('saferoute_client_id');
+            if (!cid) {
+              cid = 'sr-' + Math.random().toString(36).slice(2, 10) + '-' + Date.now().toString(36);
+              localStorage.setItem('saferoute_client_id', cid);
+            }
+            return cid;
+          } catch {
+            return 'sr-session-client';
+          }
+        }
+
+        const CLIENT_ID = getBrowserClientId();
+
         const INITIAL_HAZARDS = [
           {
             id: 'HZ-1041',
@@ -1072,6 +1373,7 @@
             lng: 77.7011,
             x: 488,
             y: 158,
+            createdAtMs: Date.now() - 18 * 60000,
             timestamp: '18 mins ago',
             createdOrder: 100,
             reporter: 'Ananya R.',
@@ -1080,6 +1382,10 @@
             status: 'verified',
             description: 'Water-filled asphalt collapse spanning nearly 1.2m across the left two-wheeler lane right after the bridge ramp.',
             image: './src/assets/images/hazard_pothole_orr_1796640466722.jpg',
+            afterImage: null,
+            repairNotes: null,
+            assignedCrew: null,
+            aiSuggested: false,
           },
           {
             id: 'HZ-1042',
@@ -1093,14 +1399,19 @@
             lng: 77.6744,
             x: 335,
             y: 455,
+            createdAtMs: Date.now() - 42 * 60000,
             timestamp: '42 mins ago',
             createdOrder: 99,
             reporter: 'Karthik M.',
             confirmations: 11,
             upvotedByUser: false,
-            status: 'forwarded',
+            status: 'assigned',
             description: 'Seven consecutive LED poles offline since Tuesday evening, creating a 350m pitch-dark blind curve for evening commuters.',
             image: './src/assets/images/hazard_dark_zone_1796640467347.jpg',
+            afterImage: null,
+            repairNotes: 'BESCOM Electrical Maintenance Unit #14 assigned for feeder cable restoration.',
+            assignedCrew: 'BESCOM East Crew-14',
+            aiSuggested: false,
           },
           {
             id: 'HZ-1043',
@@ -1114,14 +1425,19 @@
             lng: 77.6989,
             x: 552,
             y: 358,
+            createdAtMs: Date.now() - 60 * 60000,
             timestamp: '1 hr ago',
             createdOrder: 98,
             reporter: 'Deepak N.',
             confirmations: 6,
             upvotedByUser: false,
-            status: 'verified',
+            status: 'in_progress',
             description: 'Open culvert grate is choked with silt, leaving 8 inches of murky standing water across the service road entry.',
             image: './src/assets/images/hazard_waterlogging_1796640467575.jpg',
+            afterImage: null,
+            repairNotes: 'BBMP Stormwater Drain desilting jetting crew on site clearing grate.',
+            assignedCrew: 'BBMP SWD Unit-03',
+            aiSuggested: false,
           },
           {
             id: 'HZ-1044',
@@ -1135,6 +1451,7 @@
             lng: 77.7072,
             x: 622,
             y: 232,
+            createdAtMs: Date.now() - 120 * 60000,
             timestamp: '2 hrs ago',
             createdOrder: 97,
             reporter: 'Priya S.',
@@ -1143,6 +1460,10 @@
             status: 'reported',
             description: 'Yellow reflective strips have completely worn off; two-wheelers brake abruptly near morning school drop-off.',
             image: './src/assets/images/hazard_speedbreaker_1796640468440.jpg',
+            afterImage: null,
+            repairNotes: null,
+            assignedCrew: null,
+            aiSuggested: false,
           },
           {
             id: 'HZ-1045',
@@ -1156,6 +1477,7 @@
             lng: 77.6998,
             x: 748,
             y: 448,
+            createdAtMs: Date.now() - 180 * 60000,
             timestamp: '3 hrs ago',
             createdOrder: 96,
             reporter: 'Rohan V.',
@@ -1164,6 +1486,10 @@
             status: 'verified',
             description: 'Collapsed storm-drain cover slabs and illegal scooter parking force pedestrians to walk directly in fast ORR traffic.',
             image: './src/assets/images/hazard_footpath_1796640468461.jpg',
+            afterImage: null,
+            repairNotes: null,
+            assignedCrew: null,
+            aiSuggested: false,
           },
           {
             id: 'HZ-1046',
@@ -1177,6 +1503,7 @@
             lng: 77.6852,
             x: 520,
             y: 505,
+            createdAtMs: Date.now() - 240 * 60000,
             timestamp: '4 hrs ago',
             createdOrder: 95,
             reporter: 'Meera K.',
@@ -1185,6 +1512,10 @@
             status: 'reported',
             description: 'High-mast junction floodlight is tripping every 10 minutes, masking merging bus traffic at night.',
             image: './src/assets/images/hazard_dark_zone_1796640467347.jpg',
+            afterImage: null,
+            repairNotes: null,
+            assignedCrew: null,
+            aiSuggested: false,
           },
           {
             id: 'HZ-1047',
@@ -1198,14 +1529,19 @@
             lng: 77.7165,
             x: 785,
             y: 122,
+            createdAtMs: Date.now() - 300 * 60000,
             timestamp: '5 hrs ago',
             createdOrder: 94,
             reporter: 'Suresh B.',
             confirmations: 7,
             upvotedByUser: false,
-            status: 'forwarded',
+            status: 'assigned',
             description: 'Three adjacent craters right at the left-turn filter lane slowing morning buses and creating swerve risks.',
             image: './src/assets/images/hazard_pothole_orr_1796640466722.jpg',
+            afterImage: null,
+            repairNotes: 'Cold-mix asphalt patching scheduled for night off-peak window.',
+            assignedCrew: 'BBMP Road Patch Squad-07',
+            aiSuggested: false,
           },
           {
             id: 'HZ-1048',
@@ -1219,6 +1555,7 @@
             lng: 77.6775,
             x: 410,
             y: 342,
+            createdAtMs: Date.now() - 480 * 60000,
             timestamp: '8 hrs ago',
             createdOrder: 93,
             reporter: 'Nikhil P.',
@@ -1227,6 +1564,10 @@
             status: 'reported',
             description: 'Overgrown avenue foliage obscures oncoming vehicles at the 90-degree bend near the community park.',
             image: './src/assets/images/hazard_speedbreaker_1796640468440.jpg',
+            afterImage: null,
+            repairNotes: null,
+            assignedCrew: null,
+            aiSuggested: false,
           },
           {
             id: 'HZ-1049',
@@ -1240,6 +1581,7 @@
             lng: 77.6652,
             x: 338,
             y: 598,
+            createdAtMs: Date.now() - 28 * 3600000,
             timestamp: '1 day ago',
             createdOrder: 92,
             reporter: 'Divya T.',
@@ -1248,6 +1590,10 @@
             status: 'resolved',
             description: 'Choked shoulder drain cleared by BBMP maintenance crew after 9 community verifications; lane is dry.',
             image: './src/assets/images/hazard_waterlogging_1796640467575.jpg',
+            afterImage: './src/assets/images/hazard_footpath_1796640468461.jpg',
+            repairNotes: 'Shoulder catchpit cleared, grate reseated, and carriageway washed.',
+            assignedCrew: 'BBMP SWD Unit-02',
+            aiSuggested: false,
           },
           {
             id: 'HZ-1050',
@@ -1261,6 +1607,7 @@
             lng: 77.7095,
             x: 715,
             y: 222,
+            createdAtMs: Date.now() - 36 * 3600000,
             timestamp: '1 day ago',
             createdOrder: 91,
             reporter: 'Arjun G.',
@@ -1269,13 +1616,16 @@
             status: 'resolved',
             description: 'Utility trench has been backfilled and concrete footpath slabs restored cleanly for pedestrians.',
             image: './src/assets/images/hazard_footpath_1796640468461.jpg',
+            afterImage: './src/assets/images/hazard_speedbreaker_1796640468440.jpg',
+            repairNotes: 'Trench compacted, interlocking paver slabs relaid and inspected.',
+            assignedCrew: 'Mahadevapura Ward Squad-01',
+            aiSuggested: false,
           },
         ];
 
         const GOOGLE_MAPS_RAW_KEY = '%VITE_GOOGLE_MAPS_API_KEY%';
         const GOOGLE_MAPS_API_KEY = GOOGLE_MAPS_RAW_KEY.startsWith('%VITE_') ? '' : GOOGLE_MAPS_RAW_KEY;
 
-        // Route Nodes & Preset Corridor Pairs for Safe Route Recommender
         const ROUTE_NODES = {
           marathahalli: { name: 'Marathahalli Bridge', x: 520, y: 118, lat: 12.9569, lng: 77.7011 },
           kundalahalli: { name: 'Kundalahalli Gate', x: 820, y: 118, lat: 12.9571, lng: 77.7165 },
@@ -1294,27 +1644,48 @@
         // ------------------------------------------------------------------
         const state = {
           hazards: INITIAL_HAZARDS.map((h) => ({ ...h })),
-          activeView: 'map', // 'map' | 'analytics'
+          riskZones: [],
+          analytics: null,
+          serverRouteComparison: null,
+          activeView: 'map', // 'map' | 'analytics' | 'admin'
           mapEngine: 'grid', // 'grid' | 'satellite' | 'google'
           googleMap: null,
           googleMarkers: [],
           googlePolylines: [],
           googleHeatCircles: [],
+          googleRiskOverlays: [],
           googleDraftMarker: null,
           googleMapsLoaded: false,
           activeFilter: 'all', // 'all' | 'critical' | 'unlit' | 'verified' | 'resolved'
-          legendSeverityFilter: null, // null | 'critical' | 'medium' | 'low' | 'resolved'
+          legendSeverityFilter: null,
           searchQuery: '',
           sortMode: 'recent', // 'recent' | 'severity'
           selectedHazardId: 'HZ-1041',
+          selectedRiskZoneId: null,
           clusterMode: false,
           heatmapMode: false,
+          riskZonesMode: true,
+          nearbyAlertsEnabled: false,
+          nearbyWatchId: null,
+          nearestVerifiedAlert: null,
           zoom: 1,
           routeFrom: 'marathahalli',
           routeTo: 'iblu',
-          selectedRouteType: 'safe', // 'fastest' | 'safe' | 'protected'
+          selectedRouteType: 'safe',
           isPickingOnMap: false,
           reportStep: 1,
+          voiceLanguage: 'en-IN',
+          mediaRecorder: null,
+          audioChunks: [],
+          isRecordingVoice: false,
+          pendingAiSuggestion: null,
+          pendingVoiceReport: null,
+          adminToken: null, // strictly held in JS memory
+          adminEmail: null,
+          adminAuthStatus: { requiresBootstrap: false, envPasscodeActive: false, claimedEmail: null },
+          adminFilter: 'all',
+          adminSelectedHazardId: 'HZ-1041',
+          adminDraftAfterImage: null,
           draft: {
             category: 'pothole',
             severity: 'critical',
@@ -1328,6 +1699,12 @@
             description: '',
             image: './src/assets/images/hazard_pothole_orr_1796640466722.jpg',
             customPhotoName: '',
+            aiSuggested: false,
+            aiConfidence: null,
+            aiLabel: null,
+            aiConfirmedByUser: false,
+            voiceLanguage: null,
+            voiceTranscript: null,
           },
         };
 
@@ -1337,10 +1714,12 @@
         const els = {
           tabMapBtn: document.getElementById('tabMapBtn'),
           tabAnalyticsBtn: document.getElementById('tabAnalyticsBtn'),
+          tabAdminBtn: document.getElementById('tabAdminBtn'),
           brandResetBtn: document.getElementById('brandResetBtn'),
           corridorToolbar: document.getElementById('corridorToolbar'),
           mapView: document.getElementById('mapView'),
           analyticsView: document.getElementById('analyticsView'),
+          adminView: document.getElementById('adminView'),
           filterBar: document.getElementById('filterBar'),
           feedSearchInput: document.getElementById('feedSearchInput'),
           sortFeedBtn: document.getElementById('sortFeedBtn'),
@@ -1364,6 +1743,12 @@
           googleMapNotice: document.getElementById('googleMapNotice'),
           googleMapNoticeText: document.getElementById('googleMapNoticeText'),
           dismissGoogleNoticeBtn: document.getElementById('dismissGoogleNoticeBtn'),
+          nearbyAlertBanner: document.getElementById('nearbyAlertBanner'),
+          nearbyAlertIconWrap: document.getElementById('nearbyAlertIconWrap'),
+          nearbyAlertTitle: document.getElementById('nearbyAlertTitle'),
+          nearbyAlertDetails: document.getElementById('nearbyAlertDetails'),
+          focusNearbyHazardBtn: document.getElementById('focusNearbyHazardBtn'),
+          dismissNearbyAlertBtn: document.getElementById('dismissNearbyAlertBtn'),
           modeGridBtn: document.getElementById('modeGridBtn'),
           modeSatelliteBtn: document.getElementById('modeSatelliteBtn'),
           modeGoogleBtn: document.getElementById('modeGoogleBtn'),
@@ -1372,11 +1757,14 @@
           corridorSvg: document.getElementById('corridorSvg'),
           mapTransformGroup: document.getElementById('mapTransformGroup'),
           heatmapLayer: document.getElementById('heatmapLayer'),
+          riskZonesLayer: document.getElementById('riskZonesLayer'),
           routePathsLayer: document.getElementById('routePathsLayer'),
           pinsLayer: document.getElementById('pinsLayer'),
           hazardDetailCard: document.getElementById('hazardDetailCard'),
           toggleClusterBtn: document.getElementById('toggleClusterBtn'),
           toggleHeatmapBtn: document.getElementById('toggleHeatmapBtn'),
+          toggleRiskZonesBtn: document.getElementById('toggleRiskZonesBtn'),
+          toggleNearbyAlertsBtn: document.getElementById('toggleNearbyAlertsBtn'),
           zoomInBtn: document.getElementById('zoomInBtn'),
           zoomOutBtn: document.getElementById('zoomOutBtn'),
           resetZoomBtn: document.getElementById('resetZoomBtn'),
@@ -1413,10 +1801,31 @@
           formPhotoInput: document.getElementById('formPhotoInput'),
           formPhotoPreview: document.getElementById('formPhotoPreview'),
           formPhotoCaption: document.getElementById('formPhotoCaption'),
+          analyzePhotoAiBtn: document.getElementById('analyzePhotoAiBtn'),
+          analyzePhotoAiBtnLabel: document.getElementById('analyzePhotoAiBtnLabel'),
+          aiVisionStatusBox: document.getElementById('aiVisionStatusBox'),
+          aiVisionStatusText: document.getElementById('aiVisionStatusText'),
+          aiVisionReviewCard: document.getElementById('aiVisionReviewCard'),
+          aiVisionConfidenceBadge: document.getElementById('aiVisionConfidenceBadge'),
+          aiVisionSummaryText: document.getElementById('aiVisionSummaryText'),
+          aiVisionIssuesText: document.getElementById('aiVisionIssuesText'),
+          confirmAiSuggestionBtn: document.getElementById('confirmAiSuggestionBtn'),
+          dismissAiSuggestionBtn: document.getElementById('dismissAiSuggestionBtn'),
+          voiceRecordBtn: document.getElementById('voiceRecordBtn'),
+          voiceRecordBtnLabel: document.getElementById('voiceRecordBtnLabel'),
+          voiceTextFallbackInput: document.getElementById('voiceTextFallbackInput'),
+          voiceParseTextBtn: document.getElementById('voiceParseTextBtn'),
+          voiceStatusText: document.getElementById('voiceStatusText'),
+          voicePreviewCard: document.getElementById('voicePreviewCard'),
+          voiceDetectedMeta: document.getElementById('voiceDetectedMeta'),
+          voiceTranscriptPreview: document.getElementById('voiceTranscriptPreview'),
+          voiceStructuredPreview: document.getElementById('voiceStructuredPreview'),
+          applyVoiceReportBtn: document.getElementById('applyVoiceReportBtn'),
           reviewMetaLine: document.getElementById('reviewMetaLine'),
           reviewTitle: document.getElementById('reviewTitle'),
           reviewLocation: document.getElementById('reviewLocation'),
           reviewGps: document.getElementById('reviewGps'),
+          reviewAiProvenance: document.getElementById('reviewAiProvenance'),
           reviewDesc: document.getElementById('reviewDesc'),
           reviewPhoto: document.getElementById('reviewPhoto'),
           reportBackBtn: document.getElementById('reportBackBtn'),
@@ -1425,6 +1834,23 @@
           categoryChartContainer: document.getElementById('categoryChartContainer'),
           wardChartContainer: document.getElementById('wardChartContainer'),
           pipelineContainer: document.getElementById('pipelineContainer'),
+          adminSessionBar: document.getElementById('adminSessionBar'),
+          adminAuthSection: document.getElementById('adminAuthSection'),
+          adminAuthTitle: document.getElementById('adminAuthTitle'),
+          adminAuthSubtitle: document.getElementById('adminAuthSubtitle'),
+          adminAuthForm: document.getElementById('adminAuthForm'),
+          adminEmailInput: document.getElementById('adminEmailInput'),
+          adminPasswordInput: document.getElementById('adminPasswordInput'),
+          adminConfirmPasswordWrap: document.getElementById('adminConfirmPasswordWrap'),
+          adminPasswordConfirmInput: document.getElementById('adminPasswordConfirmInput'),
+          adminAuthError: document.getElementById('adminAuthError'),
+          adminAuthSubmitBtn: document.getElementById('adminAuthSubmitBtn'),
+          adminWorkspace: document.getElementById('adminWorkspace'),
+          adminKpiGrid: document.getElementById('adminKpiGrid'),
+          adminQueueFilters: document.getElementById('adminQueueFilters'),
+          adminQueueList: document.getElementById('adminQueueList'),
+          adminRepairEditorCard: document.getElementById('adminRepairEditorCard'),
+          adminRiskZonesList: document.getElementById('adminRiskZonesList'),
           exportCivicReportBtn: document.getElementById('exportCivicReportBtn'),
           exportModalBackdrop: document.getElementById('exportModalBackdrop'),
           closeExportModalBtn: document.getElementById('closeExportModalBtn'),
@@ -1436,8 +1862,41 @@
         };
 
         // ------------------------------------------------------------------
-        // Helpers
+        // Helpers & Server API Client
         // ------------------------------------------------------------------
+        async function apiRequest(url, options = {}) {
+          const headers = {
+            'Content-Type': 'application/json',
+            'X-Client-Id': CLIENT_ID,
+            ...(options.headers || {}),
+          };
+          if (state.adminToken) {
+            headers['Authorization'] = `Bearer ${state.adminToken}`;
+          }
+          const resp = await fetch(url, { ...options, headers });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok) {
+            throw new Error(data.error || `Request failed (${resp.status})`);
+          }
+          return data;
+        }
+
+        function haversineMeters(lat1, lng1, lat2, lng2) {
+          const R = 6371000;
+          const toRad = (d) => (d * Math.PI) / 180;
+          const dLat = toRad(lat2 - lat1);
+          const dLng = toRad(lng2 - lng1);
+          const a =
+            Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+          return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+        }
+
+        function formatDistanceLabel(meters) {
+          if (meters < 1000) return `${meters} m`;
+          return `${(meters / 1000).toFixed(1)} km`;
+        }
+
         function escapeHtml(str) {
           return String(str)
             .replace(/&/g, '&amp;')
@@ -1485,22 +1944,23 @@
         function getFilteredHazards() {
           const query = state.searchQuery.trim().toLowerCase();
           const filtered = state.hazards.filter((h) => {
+            const st = normalizeHazardStatus(h.status);
             if (state.activeFilter === 'critical' && h.severity !== 'critical') return false;
             if (state.activeFilter === 'unlit' && h.category !== 'streetlight') return false;
-            if (state.activeFilter === 'verified' && h.status !== 'verified' && h.status !== 'forwarded') return false;
-            if (state.activeFilter === 'resolved' && h.status !== 'resolved') return false;
+            if (state.activeFilter === 'verified' && st !== 'verified' && st !== 'assigned' && st !== 'in_progress') return false;
+            if (state.activeFilter === 'resolved' && st !== 'resolved') return false;
 
             if (state.legendSeverityFilter) {
               if (state.legendSeverityFilter === 'resolved') {
-                if (h.status !== 'resolved') return false;
-              } else if (h.severity !== state.legendSeverityFilter || h.status === 'resolved') {
+                if (st !== 'resolved') return false;
+              } else if (h.severity !== state.legendSeverityFilter || st === 'resolved') {
                 return false;
               }
             }
 
             if (query) {
               const catLabel = CATEGORIES[h.category]?.label.toLowerCase() || '';
-              const hay = `${h.title} ${h.location} ${h.ward} ${catLabel}`.toLowerCase();
+              const hay = `${h.id} ${h.title} ${h.location} ${h.ward} ${catLabel}`.toLowerCase();
               if (!hay.includes(query)) return false;
             }
             return true;
@@ -1515,7 +1975,7 @@
         }
 
         function getPinColor(hazard) {
-          if (hazard.status === 'resolved') return '#10B981';
+          if (normalizeHazardStatus(hazard.status) === 'resolved') return '#10B981';
           return SEVERITY_META[hazard.severity]?.color || '#2563EB';
         }
 
@@ -1647,13 +2107,17 @@
           const { AdvancedMarkerElement } = await window.google.maps.importLibrary('marker');
           const { Polyline, Circle } = await window.google.maps.importLibrary('maps');
 
-          // Clear existing markers, polylines, heat circles
           state.googleMarkers.forEach((m) => (m.map = null));
           state.googleMarkers = [];
           state.googlePolylines.forEach((p) => p.setMap(null));
           state.googlePolylines = [];
           state.googleHeatCircles.forEach((c) => c.setMap(null));
           state.googleHeatCircles = [];
+          state.googleRiskOverlays.forEach((r) => {
+            if (r.setMap) r.setMap(null);
+            else r.map = null;
+          });
+          state.googleRiskOverlays = [];
 
           const hazards = getFilteredHazards();
           hazards.forEach((h) => {
@@ -1678,6 +2142,7 @@
               e.stopPropagation();
               if (state.isPickingOnMap) return;
               state.selectedHazardId = h.id;
+              state.selectedRiskZoneId = null;
               renderMapPins();
               renderDetailCard();
               renderFeed();
@@ -1685,7 +2150,7 @@
             });
             state.googleMarkers.push(marker);
 
-            if (state.heatmapMode && h.status !== 'resolved') {
+            if (state.heatmapMode && normalizeHazardStatus(h.status) !== 'resolved') {
               const circle = new Circle({
                 map: state.googleMap,
                 center: { lat: h.lat, lng: h.lng },
@@ -1700,7 +2165,41 @@
             }
           });
 
-          // Draft Geolocation / Pinned marker
+          if (state.riskZonesMode) {
+            const zones = getActiveRiskZones();
+            zones.forEach((z) => {
+              const circle = new Circle({
+                map: state.googleMap,
+                center: { lat: z.lat, lng: z.lng },
+                radius: 260,
+                strokeColor: z.color,
+                strokeOpacity: 0.65,
+                strokeWeight: 1.5,
+                fillColor: z.color,
+                fillOpacity: 0.12,
+              });
+              const badge = document.createElement('div');
+              badge.className = 'cursor-pointer px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold text-white shadow border border-white';
+              badge.style.backgroundColor = z.color;
+              badge.textContent = `${z.riskScore}`;
+              const zoneMarker = new AdvancedMarkerElement({
+                map: state.googleMap,
+                position: { lat: z.lat, lng: z.lng },
+                title: `${z.name} Risk Score: ${z.riskScore}/100`,
+                gmpClickable: true,
+              });
+              zoneMarker.append(badge);
+              badge.addEventListener('click', (e) => {
+                e.stopPropagation();
+                state.selectedRiskZoneId = z.id;
+                state.selectedHazardId = null;
+                renderRiskZones();
+                renderDetailCard();
+              });
+              state.googleRiskOverlays.push(circle, zoneMarker);
+            });
+          }
+
           if (state.googleDraftMarker) {
             state.googleDraftMarker.map = null;
             state.googleDraftMarker = null;
@@ -1717,8 +2216,7 @@
             state.googleDraftMarker.append(draftEl);
           }
 
-          // Route Polylines (Fastest, SafeRoute, Protected Pedestrian/Cycle)
-          const routes = computeRoutes();
+          const routes = state.serverRouteComparison || computeRoutesFallback();
           const fastLine = new Polyline({
             map: state.googleMap,
             path: routes.fastest.latLngPath,
@@ -1770,18 +2268,14 @@
         }
 
         function syncMapEngineUI() {
-          const isGoogleLive = state.mapEngine === 'google' || (state.mapEngine === 'satellite' && state.googleMapsLoaded && !els.googleMapContainer.classList.contains('hidden'));
           const showGoogleCanvas = state.mapEngine === 'google';
           const isSat = state.mapEngine === 'satellite';
-
-          // If Google Map was already loaded and user clicks Satellite, render hybrid imagery directly on Google Map too
           const useGoogleHybrid = isSat && state.googleMapsLoaded && state.googleMap && GOOGLE_MAPS_API_KEY;
           const displayGoogle = showGoogleCanvas || useGoogleHybrid;
 
           els.svgMapWrapper.classList.toggle('hidden', Boolean(displayGoogle));
           els.googleMapContainer.classList.toggle('hidden', !displayGoogle);
 
-          // Switch SVG vector vs aerial satellite terrain & road contrast
           els.vectorBaseLayer.classList.toggle('hidden', isSat);
           els.satelliteBaseLayer.classList.toggle('hidden', !isSat);
           els.secondaryRoadBorders.setAttribute('stroke', isSat ? '#0F172A' : '#CBD5E1');
@@ -1829,26 +2323,33 @@
         // ------------------------------------------------------------------
         // View & Filter Controls
         // ------------------------------------------------------------------
+        function styleViewTab(btn, active) {
+          if (!btn) return;
+          btn.classList.toggle('border-[#2563EB]', active);
+          btn.classList.toggle('text-white', active);
+          btn.classList.toggle('border-transparent', !active);
+          btn.classList.toggle('text-slate-300', !active);
+        }
+
         function setActiveView(view) {
           state.activeView = view;
           const isMap = view === 'map';
+          const isAnalytics = view === 'analytics';
+          const isAdmin = view === 'admin';
 
           els.mapView.classList.toggle('hidden', !isMap);
           els.corridorToolbar.classList.toggle('hidden', !isMap);
-          els.analyticsView.classList.toggle('hidden', isMap);
+          els.analyticsView.classList.toggle('hidden', !isAnalytics);
+          els.adminView.classList.toggle('hidden', !isAdmin);
 
-          els.tabMapBtn.classList.toggle('border-[#2563EB]', isMap);
-          els.tabMapBtn.classList.toggle('text-white', isMap);
-          els.tabMapBtn.classList.toggle('border-transparent', !isMap);
-          els.tabMapBtn.classList.toggle('text-slate-300', !isMap);
+          styleViewTab(els.tabMapBtn, isMap);
+          styleViewTab(els.tabAnalyticsBtn, isAnalytics);
+          styleViewTab(els.tabAdminBtn, isAdmin);
 
-          els.tabAnalyticsBtn.classList.toggle('border-[#2563EB]', !isMap);
-          els.tabAnalyticsBtn.classList.toggle('text-white', !isMap);
-          els.tabAnalyticsBtn.classList.toggle('border-transparent', isMap);
-          els.tabAnalyticsBtn.classList.toggle('text-slate-300', isMap);
-
-          if (!isMap) {
+          if (isAnalytics) {
             renderAnalytics();
+          } else if (isAdmin) {
+            loadAdminStatus().then(() => renderAdminDashboard());
           }
           refreshIcons();
         }
@@ -1879,7 +2380,229 @@
         }
 
         // ------------------------------------------------------------------
-        // Interactive Map Rendering (Pins, Clusters, Heatmap, Safe Routes)
+        // Predictive Risk Zones & Nearby Hazard Alerts
+        // ------------------------------------------------------------------
+        const LOCAL_ZONES_META = [
+          { id: 'rz-marathahalli', name: 'Marathahalli Bridge Ramp', ward: 'Marathahalli (Ward 85)', x: 505, y: 145, lat: 12.9562, lng: 77.7011 },
+          { id: 'rz-kundalahalli', name: 'Kundalahalli Gate Junction', ward: 'Doddanekundi (Ward 85)', x: 785, y: 125, lat: 12.9571, lng: 77.7165 },
+          { id: 'rz-munnekollal', name: 'Munnekollal School Zone', ward: 'Marathahalli (Ward 85)', x: 635, y: 235, lat: 12.9488, lng: 77.7072 },
+          { id: 'rz-kadubeesanahalli', name: 'Kadubeesanahalli Underpass', ward: 'Doddanekundi (Ward 85)', x: 540, y: 350, lat: 12.9412, lng: 77.6989 },
+          { id: 'rz-bellandur-lake', name: 'Bellandur Lake Bund Road', ward: 'Bellandur (Ward 150)', x: 335, y: 445, lat: 12.9315, lng: 77.6744 },
+          { id: 'rz-ecospace', name: 'RMZ Ecospace Flyover Exit', ward: 'Bellandur (Ward 150)', x: 545, y: 490, lat: 12.9278, lng: 77.6852 },
+          { id: 'rz-prestige', name: 'Prestige Tech Park Corridor', ward: 'Bellandur (Ward 150)', x: 745, y: 460, lat: 12.9369, lng: 77.6998 },
+          { id: 'rz-iblu', name: 'Iblur Sarjapur Slip Loop', ward: 'HSR Sector 2 (Ward 174)', x: 335, y: 595, lat: 12.9194, lng: 77.6652 },
+        ];
+
+        function computeLocalRiskZones() {
+          const now = Date.now();
+          return LOCAL_ZONES_META.map((zone) => {
+            const nearby = state.hazards.filter((h) => Math.hypot(h.x - zone.x, h.y - zone.y) <= 135);
+            const active = nearby.filter((h) => normalizeHazardStatus(h.status) !== 'resolved');
+            if (active.length === 0) {
+              const resolvedCount = nearby.length;
+              return {
+                ...zone,
+                riskScore: resolvedCount > 0 ? 18 : 12,
+                riskLevel: 'low',
+                color: '#10B981',
+                activeCount: 0,
+                verifiedCount: 0,
+                unverifiedCount: 0,
+                freshnessLabel: 'No active incidents',
+                topHazardTitle: resolvedCount > 0 ? 'Recent issues cleared' : 'Normal corridor flow',
+                factors: `0 active hazards · ${resolvedCount} resolved historically`,
+              };
+            }
+            let severityPoints = 0;
+            let verificationBonus = 0;
+            let totalConf = 0;
+            let freshnessSum = 0;
+            let verifiedCount = 0;
+            let unverifiedCount = 0;
+            let top = active[0];
+            active.forEach((h) => {
+              if (h.severityScore > top.severityScore) top = h;
+              const isVer = normalizeHazardStatus(h.status) !== 'reported';
+              if (isVer) verifiedCount += 1;
+              else unverifiedCount += 1;
+              const ageHours = Math.max(0, (now - (h.createdAtMs || now)) / 3600000);
+              const freshness = ageHours <= 1 ? 1.0 : ageHours <= 6 ? 0.88 : ageHours <= 24 ? 0.72 : 0.52;
+              freshnessSum += freshness;
+              const sevBase = h.severity === 'critical' ? 30 : h.severity === 'medium' ? 18 : 9;
+              severityPoints += sevBase * (h.severityScore / 10) * (isVer ? 1.25 : 0.82) * freshness;
+              verificationBonus += isVer ? 8 : 2;
+              totalConf += h.confirmations;
+            });
+            const avgFreshness = freshnessSum / active.length;
+            const freq = Math.min(26, active.length * 7 + totalConf * 0.75);
+            const score = Math.round(Math.min(100, Math.max(10, severityPoints + verificationBonus + freq)));
+            const riskLevel = score >= 80 ? 'critical' : score >= 60 ? 'high' : score >= 35 ? 'moderate' : 'low';
+            const color = riskLevel === 'critical' ? '#DC2626' : riskLevel === 'high' ? '#EA580C' : riskLevel === 'moderate' ? '#F59E0B' : '#10B981';
+            const freshnessLabel = avgFreshness >= 0.9 ? 'Very Fresh (< 2h)' : avgFreshness >= 0.75 ? 'Recent (< 6h)' : 'Active (> 6h)';
+            return {
+              ...zone,
+              riskScore: score,
+              riskLevel,
+              color,
+              activeCount: active.length,
+              verifiedCount,
+              unverifiedCount,
+              freshnessLabel,
+              topHazardTitle: top.title,
+              factors: `${active.length} active (${verifiedCount} verified) · ${totalConf} upvotes · ${freshnessLabel}`,
+            };
+          }).sort((a, b) => b.riskScore - a.riskScore);
+        }
+
+        function getActiveRiskZones() {
+          if (Array.isArray(state.riskZones) && state.riskZones.length > 0) {
+            return state.riskZones;
+          }
+          return computeLocalRiskZones();
+        }
+
+        function renderRiskZones() {
+          if (!els.riskZonesLayer) return;
+          if (!state.riskZonesMode) {
+            els.riskZonesLayer.classList.add('hidden');
+            els.riskZonesLayer.innerHTML = '';
+            return;
+          }
+          els.riskZonesLayer.classList.remove('hidden');
+          const zones = getActiveRiskZones();
+          els.riskZonesLayer.innerHTML = zones
+            .map((z) => {
+              const selected = z.id === state.selectedRiskZoneId;
+              const radius = z.riskScore >= 80 ? 84 : z.riskScore >= 60 ? 72 : 58;
+              return `
+                <g class="cursor-pointer risk-zone-marker" data-zone-id="${z.id}" transform="translate(${z.x}, ${z.y})" role="button" aria-label="${escapeHtml(z.name)} risk score ${z.riskScore}">
+                  <circle cx="0" cy="0" r="${radius}" fill="${z.color}" fill-opacity="${selected ? 0.22 : 0.1}" stroke="${z.color}" stroke-width="${selected ? 2.4 : 1.4}" stroke-dasharray="5 4" />
+                  <g transform="translate(26, -24)">
+                    <rect x="-24" y="-11" width="48" height="20" rx="10" fill="${z.color}" stroke="#FFFFFF" stroke-width="1.5" />
+                    <text x="0" y="2.5" text-anchor="middle" fill="#FFFFFF" font-family="JetBrains Mono, monospace" font-size="10" font-weight="700">${z.riskScore}/100</text>
+                  </g>
+                </g>
+              `;
+            })
+            .join('');
+
+          els.riskZonesLayer.querySelectorAll('.risk-zone-marker').forEach((node) => {
+            node.addEventListener('click', (e) => {
+              if (state.isPickingOnMap) return;
+              e.stopPropagation();
+              state.selectedRiskZoneId = node.dataset.zoneId;
+              state.selectedHazardId = null;
+              renderRiskZones();
+              renderMapPins();
+              renderDetailCard();
+            });
+          });
+        }
+
+        function evaluateNearbyVerifiedHazards(userLat, userLng) {
+          const verifiedActive = state.hazards.filter((h) => {
+            const st = normalizeHazardStatus(h.status);
+            return st !== 'reported' && st !== 'resolved';
+          });
+          if (verifiedActive.length === 0) {
+            state.nearestVerifiedAlert = null;
+            els.nearbyAlertBanner.classList.remove('hidden');
+            els.nearbyAlertTitle.textContent = 'No active verified hazards on record';
+            els.nearbyAlertDetails.textContent = 'Monitoring live browser GPS — no verified unresolved hazards found in database.';
+            els.focusNearbyHazardBtn.classList.add('hidden');
+            return;
+          }
+
+          let nearest = null;
+          let minDist = Infinity;
+          verifiedActive.forEach((h) => {
+            const d = haversineMeters(userLat, userLng, h.lat, h.lng);
+            if (d < minDist) {
+              minDist = d;
+              nearest = h;
+            }
+          });
+
+          if (!nearest) return;
+          state.nearestVerifiedAlert = { hazard: nearest, distanceMeters: minDist };
+          const catLabel = CATEGORIES[nearest.category]?.label || nearest.category;
+          const sevLabel = SEVERITY_META[nearest.severity]?.label || nearest.severity;
+          const withinZone = minDist <= 1500;
+
+          els.nearbyAlertBanner.classList.remove('hidden');
+          els.nearbyAlertTitle.textContent = withinZone
+            ? `Verified Hazard Nearby (${formatDistanceLabel(minDist)} away)`
+            : `Closest Verified Hazard (${formatDistanceLabel(minDist)} from your GPS)`;
+          els.nearbyAlertDetails.textContent = `${catLabel} · ${sevLabel} Severity · ${nearest.title} (${nearest.location})`;
+          els.focusNearbyHazardBtn.classList.remove('hidden');
+
+          if (withinZone && nearest.severity === 'critical') {
+            els.nearbyAlertIconWrap.className = 'w-7 h-7 rounded-lg bg-red-100 text-[#DC2626] flex items-center justify-center shrink-0 mt-0.5';
+            els.nearbyAlertBanner.classList.add('border-red-300');
+            els.nearbyAlertBanner.classList.remove('border-amber-300');
+          } else {
+            els.nearbyAlertIconWrap.className = 'w-7 h-7 rounded-lg bg-amber-100 text-[#B45309] flex items-center justify-center shrink-0 mt-0.5';
+            els.nearbyAlertBanner.classList.add('border-amber-300');
+            els.nearbyAlertBanner.classList.remove('border-red-300');
+          }
+        }
+
+        function stopNearbyAlerts() {
+          state.nearbyAlertsEnabled = false;
+          if (state.nearbyWatchId !== null && navigator.geolocation) {
+            navigator.geolocation.clearWatch(state.nearbyWatchId);
+            state.nearbyWatchId = null;
+          }
+          els.nearbyAlertBanner.classList.add('hidden');
+          syncMapToolbarButtons();
+        }
+
+        function toggleNearbyAlerts() {
+          if (state.nearbyAlertsEnabled) {
+            stopNearbyAlerts();
+            showToast('Nearby verified hazard alerts paused.', 'info');
+            return;
+          }
+          if (!navigator.geolocation) {
+            showToast('Browser Geolocation is not supported on this device.', 'warning');
+            return;
+          }
+          state.nearbyAlertsEnabled = true;
+          syncMapToolbarButtons();
+          els.nearbyAlertBanner.classList.remove('hidden');
+          els.nearbyAlertTitle.textContent = 'Requesting location permission...';
+          els.nearbyAlertDetails.textContent = 'Allow geolocation access to check verified hazards near you.';
+          els.focusNearbyHazardBtn.classList.add('hidden');
+
+          navigator.geolocation.getCurrentPosition(
+            (pos) => {
+              evaluateNearbyVerifiedHazards(pos.coords.latitude, pos.coords.longitude);
+              if (state.nearbyWatchId === null) {
+                state.nearbyWatchId = navigator.geolocation.watchPosition(
+                  (watchPos) => {
+                    if (state.nearbyAlertsEnabled) {
+                      evaluateNearbyVerifiedHazards(watchPos.coords.latitude, watchPos.coords.longitude);
+                    }
+                  },
+                  () => {},
+                  { enableHighAccuracy: true, maximumAge: 15000, timeout: 10000 }
+                );
+              }
+            },
+            (err) => {
+              state.nearbyAlertsEnabled = false;
+              syncMapToolbarButtons();
+              const reason = err.code === 1 ? 'Location permission denied.' : 'Unable to determine current GPS position.';
+              els.nearbyAlertTitle.textContent = 'Nearby Alerts Unavailable';
+              els.nearbyAlertDetails.textContent = `${reason} Enable browser location access and retry.`;
+              showToast(reason, 'warning');
+            },
+            { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 }
+          );
+        }
+
+        // ------------------------------------------------------------------
+        // Interactive Map Rendering (Pins, Clusters, Heatmap, Risk Zones)
         // ------------------------------------------------------------------
         function applyZoomTransform() {
           const cx = 500;
@@ -1897,14 +2620,23 @@
             return;
           }
           els.heatmapLayer.classList.remove('hidden');
-          const activeHazards = getFilteredHazards().filter((h) => h.status !== 'resolved');
-          els.heatmapLayer.innerHTML = activeHazards
+          const activeHazards = getFilteredHazards().filter((h) => normalizeHazardStatus(h.status) !== 'resolved');
+          const zones = getActiveRiskZones().filter((z) => z.riskScore >= 45);
+          const hazardCircles = activeHazards
             .map((h) => {
               const r = h.severity === 'critical' ? 95 : 65;
               const grad = h.severity === 'critical' ? 'url(#heatCritical)' : 'url(#heatMedium)';
               return `<circle cx="${h.x}" cy="${h.y}" r="${r}" fill="${grad}" />`;
             })
             .join('');
+          const zoneCircles = zones
+            .map((z) => {
+              const r = z.riskScore >= 75 ? 115 : 85;
+              const grad = z.riskScore >= 70 ? 'url(#heatCritical)' : 'url(#heatMedium)';
+              return `<circle cx="${z.x}" cy="${z.y}" r="${r}" fill="${grad}" opacity="0.65" />`;
+            })
+            .join('');
+          els.heatmapLayer.innerHTML = zoneCircles + hazardCircles;
         }
 
         function getCategorySvgGlyph(categoryId) {
@@ -1926,9 +2658,9 @@
         function renderMapPins() {
           const hazards = getFilteredHazards();
           renderHeatmap();
+          renderRiskZones();
 
           if (state.clusterMode) {
-            // Spatial grid clustering (170x170 units)
             const buckets = new Map();
             hazards.forEach((h) => {
               const gx = Math.floor(h.x / 170);
@@ -1945,7 +2677,7 @@
               } else {
                 const avgX = items.reduce((sum, i) => sum + i.x, 0) / items.length;
                 const avgY = items.reduce((sum, i) => sum + i.y, 0) / items.length;
-                const hasCritical = items.some((i) => i.severity === 'critical' && i.status !== 'resolved');
+                const hasCritical = items.some((i) => i.severity === 'critical' && normalizeHazardStatus(i.status) !== 'resolved');
                 const fill = hasCritical ? '#DC2626' : '#0F172A';
                 html += `
                   <g class="cursor-pointer cluster-pin" data-first-id="${items[0].id}" transform="translate(${avgX}, ${avgY})" role="button" aria-label="Cluster of ${items.length} hazards">
@@ -1967,6 +2699,7 @@
                 state.clusterMode = false;
                 syncMapToolbarButtons();
                 state.selectedHazardId = node.dataset.firstId;
+                state.selectedRiskZoneId = null;
                 state.zoom = Math.min(1.35, state.zoom + 0.2);
                 applyZoomTransform();
                 renderMapPins();
@@ -1992,6 +2725,7 @@
               if (state.isPickingOnMap) return;
               e.stopPropagation();
               state.selectedHazardId = node.dataset.id;
+              state.selectedRiskZoneId = null;
               renderMapPins();
               renderDetailCard();
               renderFeed();
@@ -2027,9 +2761,30 @@
         }
 
         // ------------------------------------------------------------------
-        // Safe Route Recommender (3 Route Profiles across 10 Bengaluru Nodes)
+        // Smart Alternative Route Recommender (Verified Hazards + Data Guard)
         // ------------------------------------------------------------------
-        function computeRoutes() {
+        let routeFetchSeq = 0;
+
+        function pointToPolyDist(px, py, pts) {
+          let minDist = Infinity;
+          for (let i = 0; i < pts.length - 1; i++) {
+            const ax = pts[i].x;
+            const ay = pts[i].y;
+            const bx = pts[i + 1].x;
+            const by = pts[i + 1].y;
+            const dx = bx - ax;
+            const dy = by - ay;
+            const lenSq = dx * dx + dy * dy;
+            const t = lenSq === 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq));
+            const projX = ax + t * dx;
+            const projY = ay + t * dy;
+            const d = Math.hypot(px - projX, py - projY);
+            if (d < minDist) minDist = d;
+          }
+          return minDist;
+        }
+
+        function computeRoutesFallback() {
           const fromNode = ROUTE_NODES[state.routeFrom] || ROUTE_NODES.marathahalli;
           const toNode = ROUTE_NODES[state.routeTo] || ROUTE_NODES.iblu;
 
@@ -2039,93 +2794,116 @@
             return {
               fromNode,
               toNode,
-              fastest: { points: pt, latLngPath: ll, mins: 2, km: '0.3 km', hazardCount: 0, via: fromNode.name, summary: 'Origin and destination are the same stop.' },
-              safe: { points: pt, latLngPath: ll, mins: 2, delta: 0, km: '0.3 km', safetyScore: 99, via: fromNode.name, summary: 'Same location selected — choose another stop to compare routes.' },
-              protected: { points: pt, latLngPath: ll, mins: 4, delta: 2, km: '0.3 km', safetyScore: 99, via: fromNode.name, summary: 'Walkable perimeter path with full sidewalk lighting.' },
+              fastest: { points: pt, latLngPath: ll, mins: 2, km: '0.3 km', verifiedHazards: 0, unverifiedHazards: 0, dataSufficiency: 'insufficient', safetyScore: null, via: fromNode.name, summary: 'Same location selected.', explanation: 'Select a distinct destination to evaluate corridor hazards.' },
+              safe: { points: pt, latLngPath: ll, mins: 2, delta: 0, km: '0.3 km', verifiedHazards: 0, unverifiedHazards: 0, dataSufficiency: 'insufficient', safetyScore: null, via: fromNode.name, summary: 'Same location selected — choose another stop.', explanation: 'Safety comparison requires distinct origin and destination.' },
+              protected: { points: pt, latLngPath: ll, mins: 4, delta: 2, km: '0.3 km', verifiedHazards: 0, unverifiedHazards: 0, dataSufficiency: 'insufficient', safetyScore: null, via: fromNode.name, summary: 'Same location selected — choose another stop.', explanation: 'Select another stop to compare pedestrian and cycle corridors.' },
             };
           }
 
           const distPx = Math.hypot(toNode.x - fromNode.x, toNode.y - fromNode.y);
           const baseKm = Math.max(1.2, Number((distPx / 95).toFixed(1)));
           const fastestMins = Math.max(7, Math.round(distPx / 36));
-          const activeCritical = state.hazards.filter(
-            (h) => h.status !== 'resolved' && (h.severity === 'critical' || h.category === 'streetlight')
-          );
-          const fastestHazardsCount = Math.max(2, Math.min(activeCritical.length, 3 + Math.max(0, state.hazards.length - INITIAL_HAZARDS.length)));
           const goingNorth = fromNode.y > toNode.y;
 
-          // 1. Fastest Route: Direct ORR Spine
-          const fastestPts = `${fromNode.x},${fromNode.y} 520,${fromNode.y} 520,${toNode.y} ${toNode.x},${toNode.y}`;
-          const fastestLatLng = [
-            { lat: fromNode.lat, lng: fromNode.lng },
-            { lat: 12.9412, lng: 77.6989 },
-            { lat: toNode.lat, lng: toNode.lng },
-          ];
+          const fastPoly = [{ x: fromNode.x, y: fromNode.y }, { x: 520, y: fromNode.y }, { x: 520, y: toNode.y }, { x: toNode.x, y: toNode.y }];
+          const fastLatLng = [{ lat: fromNode.lat, lng: fromNode.lng }, { lat: 12.9412, lng: 77.6989 }, { lat: toNode.lat, lng: toNode.lng }];
 
-          // 2. SafeRoute Recommended: Lit Commercial East Bypass (Munnekollal / Cessna / Ecospace Loop)
-          const safeMidSvg = ['650,225', '860,225', '860,420', '590,420', '590,590'];
-          const safeMidLl = [
-            { lat: 12.9488, lng: 77.7072 },
-            { lat: 12.9395, lng: 77.7025 },
-            { lat: 12.9278, lng: 77.6852 },
-          ];
+          const safeMidRaw = [{ x: 650, y: 225 }, { x: 860, y: 225 }, { x: 860, y: 420 }, { x: 590, y: 420 }, { x: 590, y: 590 }];
+          const safeMidLl = [{ lat: 12.9488, lng: 77.7072 }, { lat: 12.9395, lng: 77.7025 }, { lat: 12.9278, lng: 77.6852 }];
           if (goingNorth) {
-            safeMidSvg.reverse();
+            safeMidRaw.reverse();
             safeMidLl.reverse();
           }
-          const safePts = `${fromNode.x},${fromNode.y} ${goingNorth ? `590,${fromNode.y}` : `650,${fromNode.y}`} ${safeMidSvg.join(' ')} ${toNode.x},${toNode.y}`;
+          const safePoly = [{ x: fromNode.x, y: fromNode.y }, { x: goingNorth ? 590 : 650, y: fromNode.y }, ...safeMidRaw, { x: toNode.x, y: toNode.y }];
           const safeLatLng = [{ lat: fromNode.lat, lng: fromNode.lng }, ...safeMidLl, { lat: toNode.lat, lng: toNode.lng }];
 
-          // 3. Protected Bike & Pedestrian Route: School Zone & Green Glen Lit Sidewalk Corridor
-          const protMidSvg = ['410,335', '595,335', '595,555', '485,595'];
-          const protMidLl = [
-            { lat: 12.9445, lng: 77.6845 },
-            { lat: 12.9335, lng: 77.6915 },
-          ];
+          const protMidRaw = [{ x: 410, y: 335 }, { x: 595, y: 335 }, { x: 595, y: 555 }, { x: 485, y: 595 }];
+          const protMidLl = [{ lat: 12.9445, lng: 77.6845 }, { lat: 12.9335, lng: 77.6915 }];
           if (goingNorth) {
-            protMidSvg.reverse();
+            protMidRaw.reverse();
             protMidLl.reverse();
           }
-          const protectedPts = `${fromNode.x},${fromNode.y} ${goingNorth ? `485,${fromNode.y}` : `410,${fromNode.y}`} ${protMidSvg.join(' ')} ${toNode.x},${toNode.y}`;
-          const protectedLatLng = [{ lat: fromNode.lat, lng: fromNode.lng }, ...protMidLl, { lat: toNode.lat, lng: toNode.lng }];
+          const protPoly = [{ x: fromNode.x, y: fromNode.y }, { x: goingNorth ? 485 : 410, y: fromNode.y }, ...protMidRaw, { x: toNode.x, y: toNode.y }];
+          const protLatLng = [{ lat: fromNode.lat, lng: fromNode.lng }, ...protMidLl, { lat: toNode.lat, lng: toNode.lng }];
+
+          const evalPoly = (poly, radius) => {
+            const near = state.hazards.filter((h) => pointToPolyDist(h.x, h.y, poly) <= radius);
+            const verifiedActive = near.filter((h) => {
+              const st = normalizeHazardStatus(h.status);
+              return st === 'verified' || st === 'assigned' || st === 'in_progress';
+            });
+            const unverifiedActive = near.filter((h) => normalizeHazardStatus(h.status) === 'reported');
+            const resolvedObs = near.filter((h) => normalizeHazardStatus(h.status) === 'resolved');
+            const obs = verifiedActive.length + resolvedObs.length;
+            const dataSufficiency = obs >= 2 || (near.length >= 2 && verifiedActive.length >= 1) ? 'sufficient' : 'insufficient';
+            const penalty = verifiedActive.reduce((s, h) => s + (h.severity === 'critical' ? 24 : h.severity === 'medium' ? 14 : 7), 0);
+            const safetyScore = dataSufficiency === 'sufficient' ? Math.max(25, Math.min(97, 96 - penalty)) : null;
+            return {
+              verifiedHazards: verifiedActive.length,
+              unverifiedHazards: unverifiedActive.length,
+              resolvedCount: resolvedObs.length,
+              hazardNames: verifiedActive.slice(0, 3).map((h) => h.title),
+              dataSufficiency,
+              safetyScore,
+            };
+          };
+
+          const fastEval = evalPoly(fastPoly, 62);
+          const safeEval = evalPoly(safePoly, 48);
+          const protEval = evalPoly(protPoly, 48);
 
           return {
             fromNode,
             toNode,
             fastest: {
-              points: fastestPts,
-              latLngPath: fastestLatLng,
+              points: fastPoly.map((p) => `${p.x},${p.y}`).join(' '),
+              latLngPath: fastLatLng,
               mins: fastestMins,
               km: `${baseKm} km`,
-              hazardCount: fastestHazardsCount,
               via: 'ORR Main Spine & Service Rd',
-              summary: `Passes ${fastestHazardsCount} active craters & dark zones`,
+              ...fastEval,
+              summary: `${fastEval.verifiedHazards} verified · ${fastEval.unverifiedHazards} unverified active hazard(s)`,
+              explanation: fastEval.verifiedHazards > 0
+                ? `Direct ORR route passes ${fastEval.verifiedHazards} verified hazard(s): ${fastEval.hazardNames.join('; ')}.`
+                : 'Direct ORR corridor with low verified hazard count right now.',
             },
             safe: {
-              points: safePts,
+              points: safePoly.map((p) => `${p.x},${p.y}`).join(' '),
               latLngPath: safeLatLng,
               mins: fastestMins + 2,
               delta: 2,
               km: `${(baseKm + 0.6).toFixed(1)} km`,
-              safetyScore: 95,
               via: 'Munnekollal Cross · Cessna Lit Loop',
-              summary: 'Avoids dark zones & deep ORR potholes · 98% LED lit',
+              ...safeEval,
+              summary: safeEval.dataSufficiency === 'sufficient'
+                ? `${safeEval.verifiedHazards} verified · ${safeEval.unverifiedHazards} unverified active hazard(s)`
+                : 'Insufficient verified hazard data — caution advised',
+              explanation: safeEval.dataSufficiency === 'sufficient'
+                ? fastEval.verifiedHazards > safeEval.verifiedHazards
+                  ? `Recommended because it avoids ${fastEval.verifiedHazards} verified ORR hazard(s) (${fastEval.hazardNames[0] || 'road damage'}) for +2 mins.`
+                  : `Evaluated from ${safeEval.verifiedHazards + safeEval.resolvedCount} verified reports along this bypass.`
+                : 'Safety score withheld: fewer than 2 verified community observations on this bypass.',
             },
             protected: {
-              points: protectedPts,
-              latLngPath: protectedLatLng,
+              points: protPoly.map((p) => `${p.x},${p.y}`).join(' '),
+              latLngPath: protLatLng,
               mins: fastestMins + 4,
               delta: 4,
               km: `${(baseKm + 0.9).toFixed(1)} km`,
-              safetyScore: 91,
               via: 'Green Glen Ave · School Safety Zone',
-              summary: 'Low-speed calm streets & wide pedestrian walkways',
+              ...protEval,
+              summary: protEval.dataSufficiency === 'sufficient'
+                ? `${protEval.verifiedHazards} verified · ${protEval.unverifiedHazards} unverified · Calm street loop`
+                : 'Insufficient verified coverage along Green Glen loop',
+              explanation: protEval.dataSufficiency === 'sufficient'
+                ? `Residential loop with ${protEval.verifiedHazards} verified active hazard(s) and ${protEval.resolvedCount} resolved check(s).`
+                : 'Insufficient verified footpath/lighting checks on this segment to assert safety.',
             },
           };
         }
 
-        function renderRoutes() {
-          const routes = computeRoutes();
+        function drawRouteCardsAndPaths(routes) {
+          state.serverRouteComparison = routes;
           const fastActive = state.selectedRouteType === 'fastest';
           const safeActive = state.selectedRouteType === 'safe';
           const protActive = state.selectedRouteType === 'protected';
@@ -2171,6 +2949,13 @@
             </g>
           `;
 
+          const renderScoreBadge = (route, toneClass) => {
+            if (route.dataSufficiency === 'insufficient' || route.safetyScore === null || route.safetyScore === undefined) {
+              return `<span class="font-mono text-[10px] font-semibold text-[#B45309]">Insufficient Data</span>`;
+            }
+            return `<span class="font-mono tabular-nums text-[11px] font-semibold ${toneClass}">${route.safetyScore}% Safe</span>`;
+          };
+
           els.routeComparisonCards.innerHTML = `
             <button
               type="button"
@@ -2186,7 +2971,8 @@
                 </span>
                 <span class="font-mono tabular-nums text-[11px] font-semibold text-[#DC2626]">${routes.fastest.mins} min · ${routes.fastest.km}</span>
               </div>
-              <p class="text-[11px] text-slate-600 mt-0.5">${escapeHtml(routes.fastest.summary)}</p>
+              <p class="text-[11px] text-slate-700 mt-0.5">${escapeHtml(routes.fastest.summary)}</p>
+              <p class="text-[10px] text-slate-500 mt-0.5 leading-snug">${escapeHtml(routes.fastest.explanation || '')}</p>
             </button>
 
             <button
@@ -2199,13 +2985,14 @@
               <div class="flex items-center justify-between gap-2">
                 <span class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900">
                   <span class="w-2.5 h-1 rounded-full bg-[#10B981] inline-block"></span>
-                  SafeRoute Recommended
+                  Alternative (East Bypass)
                 </span>
-                <span class="font-mono tabular-nums text-[11px] font-semibold text-[#059669]">
-                  ${routes.safe.mins} min (+${routes.safe.delta}m) · ${routes.safe.safetyScore}% Safe
+                <span class="font-mono tabular-nums text-[11px] font-semibold text-slate-700">
+                  ${routes.safe.mins} min (+${routes.safe.delta}m · ${routes.safe.km}) · ${renderScoreBadge(routes.safe, 'text-[#059669]')}
                 </span>
               </div>
-              <p class="text-[11px] text-slate-600 mt-0.5">${escapeHtml(routes.safe.via)} · ${escapeHtml(routes.safe.summary)}</p>
+              <p class="text-[11px] text-slate-700 mt-0.5">${escapeHtml(routes.safe.via)} · ${escapeHtml(routes.safe.summary)}</p>
+              <p class="text-[10px] text-slate-500 mt-0.5 leading-snug">${escapeHtml(routes.safe.explanation || '')}</p>
             </button>
 
             <button
@@ -2218,29 +3005,117 @@
               <div class="flex items-center justify-between gap-2">
                 <span class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900">
                   <span class="w-2.5 h-1 rounded-full bg-[#2563EB] inline-block"></span>
-                  Cycle &amp; Walk Safe
+                  Cycle &amp; Walk Loop
                 </span>
-                <span class="font-mono tabular-nums text-[11px] font-semibold text-[#2563EB]">
-                  ${routes.protected.mins} min (+${routes.protected.delta}m) · ${routes.protected.safetyScore}% Safe
+                <span class="font-mono tabular-nums text-[11px] font-semibold text-slate-700">
+                  ${routes.protected.mins} min (+${routes.protected.delta}m · ${routes.protected.km}) · ${renderScoreBadge(routes.protected, 'text-[#2563EB]')}
                 </span>
               </div>
-              <p class="text-[11px] text-slate-600 mt-0.5">${escapeHtml(routes.protected.via)} · ${escapeHtml(routes.protected.summary)}</p>
+              <p class="text-[11px] text-slate-700 mt-0.5">${escapeHtml(routes.protected.via)} · ${escapeHtml(routes.protected.summary)}</p>
+              <p class="text-[10px] text-slate-500 mt-0.5 leading-snug">${escapeHtml(routes.protected.explanation || '')}</p>
             </button>
           `;
 
           els.routeComparisonCards.querySelectorAll('.route-select-card').forEach((btn) => {
             btn.addEventListener('click', () => {
               state.selectedRouteType = btn.dataset.route;
-              renderRoutes();
+              drawRouteCardsAndPaths(routes);
             });
           });
           if (state.googleMap) syncGoogleMapOverlays();
         }
 
+        function renderRoutes() {
+          const fallback = computeRoutesFallback();
+          drawRouteCardsAndPaths(fallback);
+
+          const seq = ++routeFetchSeq;
+          const url = `/api/routes/compare?from=${encodeURIComponent(state.routeFrom)}&to=${encodeURIComponent(state.routeTo)}`;
+          apiRequest(url)
+            .then((data) => {
+              if (seq === routeFetchSeq && data?.routes) {
+                drawRouteCardsAndPaths(data.routes);
+              }
+            })
+            .catch(() => {
+              // Keep live client-computed comparison if offline
+            });
+        }
+
         // ------------------------------------------------------------------
-        // Selected Hazard Detail Card
+        // Selected Hazard / Risk Zone Detail Card
         // ------------------------------------------------------------------
+        function renderRiskZoneDetailCard(zone) {
+          els.hazardDetailCard.classList.remove('hidden');
+          els.hazardDetailCard.innerHTML = `
+            <div class="p-4 space-y-3">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <span class="text-[11px] font-mono uppercase tracking-wider font-semibold" style="color:${zone.color}">
+                    Predictive Risk Zone · ${escapeHtml(zone.riskLevel)}
+                  </span>
+                  <h3 class="font-display font-bold text-base text-slate-900 mt-0.5">${escapeHtml(zone.name)}</h3>
+                  <p class="text-xs text-slate-500">${escapeHtml(zone.ward)}</p>
+                </div>
+                <button
+                  id="closeDetailCardBtn"
+                  type="button"
+                  aria-label="Close risk zone details"
+                  class="w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center shrink-0"
+                >
+                  <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+              </div>
+
+              <div class="p-3 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
+                <div>
+                  <span class="text-[11px] text-slate-500 block">Computed Road Risk Score</span>
+                  <span class="font-display font-bold text-2xl tabular-nums" style="color:${zone.color}">${zone.riskScore} / 100</span>
+                </div>
+                <div class="text-right text-[11px] text-slate-600 font-mono tabular-nums">
+                  <div>${zone.verifiedCount} verified</div>
+                  <div>${zone.unverifiedCount} unverified</div>
+                </div>
+              </div>
+
+              <div class="text-xs text-slate-600 space-y-1">
+                <p><strong class="text-slate-800">Factors:</strong> ${escapeHtml(zone.factors)}</p>
+                <p><strong class="text-slate-800">Primary Driver:</strong> ${escapeHtml(zone.topHazardTitle)}</p>
+              </div>
+
+              <button
+                id="focusZoneFeedBtn"
+                type="button"
+                class="w-full px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"
+              >
+                Filter Feed to ${escapeHtml(zone.ward.split(' ')[0])}
+              </button>
+            </div>
+          `;
+
+          document.getElementById('closeDetailCardBtn')?.addEventListener('click', () => {
+            state.selectedRiskZoneId = null;
+            renderRiskZones();
+            renderDetailCard();
+          });
+          document.getElementById('focusZoneFeedBtn')?.addEventListener('click', () => {
+            state.searchQuery = zone.ward.split(' ')[0];
+            els.feedSearchInput.value = state.searchQuery;
+            renderMapPins();
+            renderFeed();
+          });
+          refreshIcons();
+        }
+
         function renderDetailCard() {
+          if (state.selectedRiskZoneId && !state.selectedHazardId) {
+            const zone = getActiveRiskZones().find((z) => z.id === state.selectedRiskZoneId);
+            if (zone) {
+              renderRiskZoneDetailCard(zone);
+              return;
+            }
+          }
+
           const hazard = state.hazards.find((h) => h.id === state.selectedHazardId);
           if (!hazard) {
             els.hazardDetailCard.classList.add('hidden');
@@ -2248,14 +3123,64 @@
             return;
           }
 
+          const stKey = normalizeHazardStatus(hazard.status);
           const cat = CATEGORIES[hazard.category] || CATEGORIES.pothole;
           const sev = SEVERITY_META[hazard.severity] || SEVERITY_META.medium;
-          const st = STATUS_META[hazard.status] || STATUS_META.reported;
+          const st = STATUS_META[stKey] || STATUS_META.reported;
           const progressPct = Math.min(100, Math.round((hazard.confirmations / VERIFICATION_THRESHOLD) * 100));
+          const activeStepIdx = REPAIR_STAGES.indexOf(stKey);
+
+          const provenanceBanner = hazard.aiSuggested
+            ? stKey === 'reported'
+              ? `<div class="px-2.5 py-1.5 rounded-md bg-amber-50 border border-amber-200 text-[11px] font-medium text-[#B45309] flex items-center gap-1.5">
+                   <i data-lucide="sparkles" class="w-3.5 h-3.5 shrink-0"></i>
+                   <span>AI Prediction (${hazard.aiConfidence || 80}% conf.) · Unverified until 5+ community confirmations</span>
+                 </div>`
+              : `<div class="px-2.5 py-1.5 rounded-md bg-blue-50 border border-blue-200 text-[11px] font-medium text-[#1E40AF] flex items-center gap-1.5">
+                   <i data-lucide="shield-check" class="w-3.5 h-3.5 shrink-0"></i>
+                   <span>AI-Assisted Report · Now Community/Admin Verified</span>
+                 </div>`
+            : '';
+
+          const repairStepperHtml = `
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between text-[11px] text-slate-600">
+                <span class="font-medium">Repair Lifecycle</span>
+                <span class="font-semibold ${st.textClass}">${escapeHtml(st.label)}</span>
+              </div>
+              <div class="grid grid-cols-5 gap-1">
+                ${REPAIR_STAGES.map((stage, idx) => {
+                  const done = idx <= activeStepIdx;
+                  const meta = STATUS_META[stage];
+                  return `
+                    <div class="text-center">
+                      <div class="h-1.5 rounded-full ${done ? (stage === 'resolved' ? 'bg-[#10B981]' : 'bg-[#2563EB]') : 'bg-slate-200'}"></div>
+                      <span class="block text-[9px] mt-1 ${done ? 'font-semibold text-slate-800' : 'text-slate-400'} truncate">${escapeHtml(meta.label)}</span>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          `;
+
+          const beforeAfterHtml = hazard.afterImage
+            ? `
+              <div class="grid grid-cols-2 gap-2 pt-1">
+                <div>
+                  <span class="block text-[10px] font-semibold text-slate-500 mb-1">Before Repair</span>
+                  <img src="${escapeHtml(hazard.image || cat.defaultImage)}" alt="Before repair" class="w-full h-20 object-cover rounded-md border border-slate-200" />
+                </div>
+                <div>
+                  <span class="block text-[10px] font-semibold text-[#059669] mb-1">After Repair Evidence</span>
+                  <img src="${escapeHtml(hazard.afterImage)}" alt="After repair evidence" class="w-full h-20 object-cover rounded-md border border-emerald-300" />
+                </div>
+              </div>
+            `
+            : '';
 
           els.hazardDetailCard.classList.remove('hidden');
           els.hazardDetailCard.innerHTML = `
-            <div class="relative bg-slate-100 h-36 overflow-hidden">
+            <div class="relative bg-slate-100 h-32 overflow-hidden">
               <img
                 src="${escapeHtml(hazard.image || cat.defaultImage)}"
                 alt="${escapeHtml(hazard.title)}"
@@ -2276,7 +3201,7 @@
               >
                 <i data-lucide="x" class="w-4 h-4"></i>
               </button>
-              <div class="absolute bottom-2.5 left-3 right-3 text-white">
+              <div class="absolute bottom-2 left-3 right-3 text-white">
                 <div class="flex items-center gap-1.5 text-[11px] font-medium text-slate-200">
                   <span>${escapeHtml(cat.shortLabel)}</span>
                   <span aria-hidden="true">·</span>
@@ -2286,7 +3211,7 @@
               </div>
             </div>
 
-            <div class="p-3.5 space-y-3">
+            <div class="p-3.5 space-y-2.5 max-h-[380px] overflow-y-auto custom-scrollbar">
               <div class="flex items-center justify-between gap-2 text-xs">
                 <span class="inline-flex items-center gap-1.5 font-semibold ${st.textClass}">
                   <i data-lucide="${st.icon}" class="w-3.5 h-3.5"></i>
@@ -2297,14 +3222,26 @@
                 </span>
               </div>
 
+              ${provenanceBanner}
+
               <p class="text-xs text-slate-600 leading-relaxed">${escapeHtml(hazard.description)}</p>
+
+              ${hazard.assignedCrew || hazard.repairNotes ? `
+                <div class="p-2 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-600 space-y-0.5">
+                  ${hazard.assignedCrew ? `<p><strong class="text-slate-800">Crew:</strong> ${escapeHtml(hazard.assignedCrew)}</p>` : ''}
+                  ${hazard.repairNotes ? `<p><strong class="text-slate-800">Repair Note:</strong> ${escapeHtml(hazard.repairNotes)}</p>` : ''}
+                </div>
+              ` : ''}
+
+              ${beforeAfterHtml}
+              ${repairStepperHtml}
 
               <div class="text-[11px] text-slate-500 flex items-center justify-between border-t border-slate-100 pt-2">
                 <span>${escapeHtml(hazard.ward)}</span>
                 <span class="font-mono tabular-nums">${escapeHtml(hazard.timestamp)}</span>
               </div>
 
-              <div class="space-y-1.5">
+              <div class="space-y-1">
                 <div class="flex items-center justify-between text-[11px]">
                   <span class="text-slate-600 font-medium">Community Verification</span>
                   <span class="font-mono tabular-nums font-semibold text-slate-800">${hazard.confirmations} / ${VERIFICATION_THRESHOLD}</span>
@@ -2314,11 +3251,13 @@
                 </div>
               </div>
 
+              <div id="detailRepairLogs" class="text-[11px] text-slate-500 space-y-1"></div>
+
               <div class="flex flex-wrap items-center gap-2 pt-1">
                 <button
                   id="detailUpvoteBtn"
                   type="button"
-                  class="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[38px] rounded-lg text-xs font-semibold transition-colors ${
+                  class="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[36px] rounded-lg text-xs font-semibold transition-colors ${
                     hazard.upvotedByUser
                       ? 'bg-emerald-50 text-[#059669] border border-emerald-200'
                       : 'bg-[#2563EB] hover:bg-blue-700 text-white'
@@ -2328,33 +3267,23 @@
                   <span>${hazard.upvotedByUser ? 'Confirmed' : 'Confirm Hazard'} (${hazard.confirmations})</span>
                 </button>
                 ${
-                  hazard.status === 'reported' || hazard.status === 'verified'
+                  stKey === 'verified'
                     ? `<button
                         id="detailForwardBtn"
                         type="button"
-                        class="px-2.5 py-2 min-h-[38px] rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-xs font-semibold text-[#B45309] whitespace-nowrap"
+                        class="px-2.5 py-2 min-h-[36px] rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-xs font-semibold text-[#B45309] whitespace-nowrap"
                       >
                         Escalate
                       </button>`
                     : ''
                 }
-                ${
-                  hazard.status !== 'resolved'
-                    ? `<button
-                        id="detailResolveBtn"
-                        type="button"
-                        class="px-2.5 py-2 min-h-[38px] rounded-lg border border-slate-200 hover:bg-slate-100 text-xs font-medium text-slate-700 whitespace-nowrap"
-                      >
-                        Resolve
-                      </button>`
-                    : `<button
-                        id="detailReopenBtn"
-                        type="button"
-                        class="px-2.5 py-2 min-h-[38px] rounded-lg border border-slate-200 hover:bg-slate-100 text-xs font-medium text-slate-700 whitespace-nowrap"
-                      >
-                        Reopen
-                      </button>`
-                }
+                <button
+                  id="detailAdminManageBtn"
+                  type="button"
+                  class="px-2.5 py-2 min-h-[36px] rounded-lg border border-slate-200 hover:bg-slate-100 text-xs font-medium text-slate-700 whitespace-nowrap"
+                >
+                  Repair / Evidence
+                </button>
               </div>
             </div>
           `;
@@ -2369,14 +3298,24 @@
             confirmHazard(hazard.id);
           });
           document.getElementById('detailForwardBtn')?.addEventListener('click', () => {
-            triageHazard(hazard.id, 'forwarded');
+            escalateHazard(hazard.id);
           });
-          document.getElementById('detailResolveBtn')?.addEventListener('click', () => {
-            triageHazard(hazard.id, 'resolved');
+          document.getElementById('detailAdminManageBtn')?.addEventListener('click', () => {
+            state.adminSelectedHazardId = hazard.id;
+            setActiveView('admin');
           });
-          document.getElementById('detailReopenBtn')?.addEventListener('click', () => {
-            triageHazard(hazard.id, 'reported');
-          });
+
+          const logsEl = document.getElementById('detailRepairLogs');
+          apiRequest(`/api/hazards/${encodeURIComponent(hazard.id)}/logs`)
+            .then((data) => {
+              if (!logsEl || state.selectedHazardId !== hazard.id) return;
+              const logs = (data?.logs || []).slice(0, 3);
+              if (logs.length > 0) {
+                logsEl.innerHTML = `<p class="font-semibold text-slate-700 pt-1">Recent Activity</p>` +
+                  logs.map((l) => `<p class="truncate">• <span class="font-medium text-slate-700">${escapeHtml(STATUS_META[normalizeHazardStatus(l.status)]?.label || l.status)}:</span> ${escapeHtml(l.notes)} <span class="font-mono">(${escapeHtml(l.timestamp)})</span></p>`).join('');
+              }
+            })
+            .catch(() => {});
 
           refreshIcons();
         }
@@ -2418,10 +3357,20 @@
 
           els.hazardFeedList.innerHTML = hazards
             .map((h) => {
+              const stKey = normalizeHazardStatus(h.status);
               const cat = CATEGORIES[h.category] || CATEGORIES.pothole;
               const sev = SEVERITY_META[h.severity] || SEVERITY_META.medium;
-              const st = STATUS_META[h.status] || STATUS_META.reported;
+              const st = STATUS_META[stKey] || STATUS_META.reported;
               const isSelected = h.id === state.selectedHazardId;
+              const aiUnverifiedBadge =
+                h.aiSuggested && stKey === 'reported'
+                  ? `<span class="text-[10px] font-semibold text-[#B45309] bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">AI · Unverified</span>`
+                  : h.aiSuggested
+                  ? `<span class="text-[10px] font-semibold text-[#2563EB] bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded">AI-Assisted</span>`
+                  : '';
+              const afterBadge = h.afterImage
+                ? `<span class="text-[10px] font-semibold text-[#059669] bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">Before/After</span>`
+                : '';
 
               return `
                 <article
@@ -2443,6 +3392,12 @@
                   <h3 class="font-display font-semibold text-sm text-slate-900 leading-snug">${escapeHtml(h.title)}</h3>
                   <p class="text-xs text-slate-500 mt-1 truncate">${escapeHtml(h.location)}</p>
 
+                  ${
+                    aiUnverifiedBadge || afterBadge
+                      ? `<div class="mt-2 flex flex-wrap items-center gap-1.5">${aiUnverifiedBadge}${afterBadge}</div>`
+                      : ''
+                  }
+
                   <div class="mt-3 flex items-center justify-between gap-2">
                     <span class="inline-flex items-center gap-1 text-[11px] font-medium ${st.textClass}">
                       <i data-lucide="${st.icon}" class="w-3.5 h-3.5 shrink-0"></i>
@@ -2463,11 +3418,11 @@
                         <span class="font-mono tabular-nums">${h.confirmations}</span>
                       </button>
                       ${
-                        h.status === 'verified'
+                        stKey === 'verified'
                           ? `<button
                               type="button"
                               data-forward-id="${h.id}"
-                              title="Forward to BBMP Civic Body"
+                              title="Assign to BBMP Engineering Desk"
                               class="feed-forward-btn px-2 py-1.5 min-h-[32px] rounded-md border border-slate-200 hover:bg-slate-100 text-[11px] font-medium text-slate-600"
                             >
                               Escalate
@@ -2485,6 +3440,7 @@
             card.addEventListener('click', (e) => {
               if (e.target.closest('button')) return;
               state.selectedHazardId = card.dataset.id;
+              state.selectedRiskZoneId = null;
               renderMapPins();
               renderDetailCard();
               renderFeed();
@@ -2505,7 +3461,7 @@
           els.hazardFeedList.querySelectorAll('.feed-forward-btn').forEach((btn) => {
             btn.addEventListener('click', (e) => {
               e.stopPropagation();
-              triageHazard(btn.dataset.forwardId, 'forwarded');
+              escalateHazard(btn.dataset.forwardId);
             });
           });
 
@@ -2513,52 +3469,338 @@
         }
 
         // ------------------------------------------------------------------
-        // Upvote / Verification & Triage Actions
+        // Server Snapshot Hydration, Upvotes & Citizen Escalation
         // ------------------------------------------------------------------
-        function confirmHazard(id) {
-          const hazard = state.hazards.find((h) => h.id === id);
-          if (!hazard) return;
-
-          if (hazard.upvotedByUser) {
-            hazard.upvotedByUser = false;
-            hazard.confirmations = Math.max(1, hazard.confirmations - 1);
-            showToast(`Removed confirmation for ${hazard.id}.`, 'info');
-          } else {
-            hazard.upvotedByUser = true;
-            hazard.confirmations += 1;
-            if (hazard.status === 'reported' && hazard.confirmations >= VERIFICATION_THRESHOLD) {
-              hazard.status = 'verified';
-              showToast(`${hazard.id} reached ${VERIFICATION_THRESHOLD} confirmations and is now Community Verified.`, 'success');
-            } else {
-              showToast(`Confirmation recorded (${hazard.confirmations} total).`, 'success');
-            }
+        function applyServerStateSnapshot(payload) {
+          if (Array.isArray(payload?.hazards)) {
+            state.hazards = payload.hazards.map((h) => ({
+              ...h,
+              status: normalizeHazardStatus(h.status),
+            }));
           }
-
+          if (Array.isArray(payload?.riskZones)) {
+            state.riskZones = payload.riskZones;
+          }
+          if (payload?.analytics) {
+            state.analytics = payload.analytics;
+          }
+          if (state.nearbyAlertsEnabled && navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition(
+              (pos) => evaluateNearbyVerifiedHazards(pos.coords.latitude, pos.coords.longitude),
+              () => {},
+              { maximumAge: 60000, timeout: 4000 }
+            );
+          }
           renderMapPins();
           renderDetailCard();
           renderFeed();
           renderRoutes();
           if (state.activeView === 'analytics') renderAnalytics();
+          if (state.activeView === 'admin') renderAdminDashboard();
         }
 
-        function triageHazard(id, nextStatus) {
-          const hazard = state.hazards.find((h) => h.id === id);
-          if (!hazard) return;
-          hazard.status = nextStatus;
+        async function hydrateFromServer() {
+          try {
+            const [hazData, adminStatus] = await Promise.all([
+              apiRequest('/api/hazards'),
+              apiRequest('/api/admin/status').catch(() => null),
+            ]);
+            if (adminStatus) state.adminAuthStatus = adminStatus;
+            applyServerStateSnapshot(hazData);
+          } catch (err) {
+            console.warn('Initial server sync fallback:', err);
+          }
+        }
 
-          if (nextStatus === 'forwarded') {
-            showToast(`${hazard.id} forwarded to BBMP Mahadevapura division.`, 'warning');
-          } else if (nextStatus === 'resolved') {
-            showToast(`${hazard.id} marked as Resolved.`, 'success');
-          } else if (nextStatus === 'reported') {
-            showToast(`${hazard.id} reopened for community verification.`, 'info');
+        async function confirmHazard(id) {
+          try {
+            const data = await apiRequest(`/api/hazards/${encodeURIComponent(id)}/confirm`, {
+              method: 'POST',
+            });
+            applyServerStateSnapshot(data);
+            if (data.upgradedToVerified) {
+              showToast(`${id} reached ${VERIFICATION_THRESHOLD} confirmations and is now Community Verified.`, 'success');
+            } else if (data.upvoted) {
+              showToast(`Confirmation recorded (${data.hazard?.confirmations || ''} total).`, 'success');
+            } else {
+              showToast(`Removed confirmation for ${id}.`, 'info');
+            }
+          } catch (err) {
+            showToast(err.message || 'Unable to record confirmation.', 'warning');
+          }
+        }
+
+        async function escalateHazard(id) {
+          try {
+            const data = await apiRequest(`/api/hazards/${encodeURIComponent(id)}/escalate`, {
+              method: 'POST',
+            });
+            applyServerStateSnapshot(data);
+            showToast(`${id} assigned to BBMP Mahadevapura engineering queue.`, 'warning');
+          } catch (err) {
+            showToast(err.message || 'Unable to escalate hazard.', 'warning');
+          }
+        }
+
+        // ------------------------------------------------------------------
+        // Image Compression Helper (<= 4MB JPEG/PNG/WebP Data URL)
+        // ------------------------------------------------------------------
+        function readFileAsCompressedDataUrl(file) {
+          return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onerror = () => reject(new Error('Failed to read selected image file.'));
+            reader.onload = () => {
+              const rawUrl = String(reader.result || '');
+              const img = new Image();
+              img.onload = () => {
+                const maxDim = 1280;
+                let { width, height } = img;
+                if (width <= maxDim && height <= maxDim && rawUrl.length <= 2_500_000) {
+                  resolve(rawUrl);
+                  return;
+                }
+                const scale = Math.min(1, maxDim / Math.max(width, height));
+                const canvas = document.createElement('canvas');
+                canvas.width = Math.max(1, Math.round(width * scale));
+                canvas.height = Math.max(1, Math.round(height * scale));
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                resolve(canvas.toDataURL('image/jpeg', 0.85));
+              };
+              img.onerror = () => resolve(rawUrl);
+              img.src = rawUrl;
+            };
+            reader.readAsDataURL(file);
+          });
+        }
+
+        async function ensureImageDataUrlForAi(src) {
+          if (String(src).startsWith('data:image/')) return src;
+          const resp = await fetch(src);
+          const blob = await resp.blob();
+          const file = new File([blob], 'road-photo.jpg', { type: blob.type || 'image/jpeg' });
+          return readFileAsCompressedDataUrl(file);
+        }
+
+        // ------------------------------------------------------------------
+        // AI Hazard Detection (Gemini Vision) & Voice Reporting (EN / KN)
+        // ------------------------------------------------------------------
+        async function analyzeHazardPhotoWithAi() {
+          els.analyzePhotoAiBtn.disabled = true;
+          els.analyzePhotoAiBtnLabel.textContent = 'Scanning...';
+          els.aiVisionStatusBox.classList.remove('hidden');
+          els.aiVisionStatusText.textContent = 'Analyzing road photograph with Gemini Vision...';
+          els.aiVisionReviewCard.classList.add('hidden');
+
+          try {
+            const dataUrl = await ensureImageDataUrlForAi(state.draft.image);
+            const resp = await apiRequest('/api/ai/detect-hazard', {
+              method: 'POST',
+              body: JSON.stringify({ imageDataUrl: dataUrl }),
+            });
+            const analysis = resp.analysis;
+            state.pendingAiSuggestion = analysis;
+
+            els.aiVisionStatusBox.classList.add('hidden');
+            els.aiVisionReviewCard.classList.remove('hidden');
+            const catLabel = CATEGORIES[analysis.suggestedCategory]?.label || analysis.suggestedCategory;
+            const sevLabel = SEVERITY_META[analysis.suggestedSeverity]?.label || analysis.suggestedSeverity;
+            els.aiVisionConfidenceBadge.textContent = `${analysis.confidence}% confidence`;
+            els.aiVisionSummaryText.textContent = `Suggested: ${catLabel} · ${sevLabel} Severity — "${analysis.suggestedTitle}"`;
+            els.aiVisionIssuesText.textContent =
+              analysis.detectedIssues?.length
+                ? `Detected features: ${analysis.detectedIssues.join(', ')}. ${analysis.suggestedDescription}`
+                : analysis.suggestedDescription;
+            refreshIcons();
+          } catch (err) {
+            els.aiVisionStatusBox.classList.add('hidden');
+            showToast(err.message || 'AI photo detection failed. You can still submit manually.', 'warning');
+          } finally {
+            els.analyzePhotoAiBtn.disabled = false;
+            els.analyzePhotoAiBtnLabel.textContent = 'Scan with Gemini Vision';
+          }
+        }
+
+        function confirmPendingAiSuggestion() {
+          const s = state.pendingAiSuggestion;
+          if (!s) return;
+
+          if (CATEGORIES[s.suggestedCategory]) {
+            state.draft.category = s.suggestedCategory;
+            renderCategoryOptions();
+          }
+          if (SEVERITY_META[s.suggestedSeverity]) {
+            state.draft.severity = s.suggestedSeverity;
+            updateSeverityUI();
+          }
+          if (!state.draft.title.trim() && s.suggestedTitle) {
+            state.draft.title = s.suggestedTitle;
+            els.formTitleInput.value = s.suggestedTitle;
+          }
+          if (!state.draft.description.trim() && s.suggestedDescription) {
+            state.draft.description = s.suggestedDescription;
+            els.formDescInput.value = s.suggestedDescription;
           }
 
-          renderMapPins();
-          renderDetailCard();
-          renderFeed();
-          renderRoutes();
-          if (state.activeView === 'analytics') renderAnalytics();
+          state.draft.aiSuggested = true;
+          state.draft.aiConfidence = s.confidence;
+          state.draft.aiLabel = s.suggestedTitle;
+          state.draft.aiConfirmedByUser = true;
+
+          els.aiVisionReviewCard.classList.add('hidden');
+          showToast('AI suggestion reviewed and applied. Please verify details before submitting.', 'success');
+        }
+
+        function setVoiceLanguage(lang) {
+          state.voiceLanguage = lang === 'kn-IN' ? 'kn-IN' : 'en-IN';
+          document.querySelectorAll('.voice-lang-btn').forEach((btn) => {
+            const active = btn.dataset.voiceLang === state.voiceLanguage;
+            btn.className = active
+              ? 'voice-lang-btn px-2 py-1 rounded font-semibold bg-slate-900 text-white'
+              : 'voice-lang-btn px-2 py-1 rounded font-medium text-slate-600 hover:text-slate-900';
+          });
+        }
+
+        function showVoicePreview(vr) {
+          state.pendingVoiceReport = vr;
+          els.voicePreviewCard.classList.remove('hidden');
+          const catLabel = CATEGORIES[vr.category]?.shortLabel || vr.category;
+          const sevLabel = SEVERITY_META[vr.severity]?.label || vr.severity;
+          els.voiceDetectedMeta.textContent = `${vr.detectedLanguage === 'kn-IN' ? 'ಕನ್ನಡ' : 'English'} · ${catLabel} · ${sevLabel}`;
+          els.voiceTranscriptPreview.textContent = vr.transcript ? `"${vr.transcript}"` : '';
+          els.voiceStructuredPreview.textContent = `${vr.title}${vr.locationHint ? ` · Near ${vr.locationHint}` : ''}`;
+        }
+
+        async function parseVoiceTextNote() {
+          const text = els.voiceTextFallbackInput.value.trim();
+          if (!text) {
+            showToast('Enter or record a road hazard description first.', 'warning');
+            return;
+          }
+          els.voiceParseTextBtn.disabled = true;
+          els.voiceStatusText.classList.remove('hidden');
+          els.voiceStatusText.className = 'text-[11px] font-medium text-[#2563EB]';
+          els.voiceStatusText.textContent = 'Structuring report with Gemini AI...';
+
+          try {
+            const resp = await apiRequest('/api/ai/voice-report', {
+              method: 'POST',
+              body: JSON.stringify({
+                spokenText: text,
+                preferredLanguage: state.voiceLanguage,
+              }),
+            });
+            els.voiceStatusText.classList.add('hidden');
+            showVoicePreview(resp.voiceReport);
+          } catch (err) {
+            els.voiceStatusText.className = 'text-[11px] font-medium text-[#DC2626]';
+            els.voiceStatusText.textContent = err.message || 'Unable to structure voice note.';
+          } finally {
+            els.voiceParseTextBtn.disabled = false;
+          }
+        }
+
+        async function toggleVoiceRecording() {
+          if (state.isRecordingVoice && state.mediaRecorder) {
+            state.mediaRecorder.stop();
+            return;
+          }
+
+          if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+            showToast('Microphone recording is unavailable in this browser; type in the voice box instead.', 'warning');
+            return;
+          }
+
+          try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            const mimeType = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : '';
+            const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+            state.mediaRecorder = recorder;
+            state.audioChunks = [];
+            state.isRecordingVoice = true;
+
+            els.voiceRecordBtn.classList.remove('bg-[#2563EB]', 'hover:bg-blue-700');
+            els.voiceRecordBtn.classList.add('bg-[#DC2626]', 'hover:bg-red-700');
+            els.voiceRecordBtnLabel.textContent = 'Stop Recording';
+            els.voiceStatusText.classList.remove('hidden');
+            els.voiceStatusText.className = 'text-[11px] font-medium text-[#DC2626]';
+            els.voiceStatusText.textContent = `Listening (${state.voiceLanguage === 'kn-IN' ? 'ಕನ್ನಡ' : 'English'})... Click Stop when finished.`;
+
+            recorder.ondataavailable = (ev) => {
+              if (ev.data && ev.data.size > 0) state.audioChunks.push(ev.data);
+            };
+
+            recorder.onstop = async () => {
+              stream.getTracks().forEach((t) => t.stop());
+              state.isRecordingVoice = false;
+              els.voiceRecordBtn.classList.remove('bg-[#DC2626]', 'hover:bg-red-700');
+              els.voiceRecordBtn.classList.add('bg-[#2563EB]', 'hover:bg-blue-700');
+              els.voiceRecordBtnLabel.textContent = 'Start Voice Recording';
+
+              const blob = new Blob(state.audioChunks, { type: recorder.mimeType || 'audio/webm' });
+              if (blob.size < 400) {
+                els.voiceStatusText.textContent = 'Recording too short. Try again or type in the text field.';
+                return;
+              }
+
+              els.voiceStatusText.className = 'text-[11px] font-medium text-[#2563EB]';
+              els.voiceStatusText.textContent = 'Transcribing & structuring speech with Gemini...';
+              const reader = new FileReader();
+              reader.onload = async () => {
+                try {
+                  const resp = await apiRequest('/api/ai/voice-report', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                      audioDataUrl: String(reader.result || ''),
+                      preferredLanguage: state.voiceLanguage,
+                    }),
+                  });
+                  els.voiceStatusText.classList.add('hidden');
+                  showVoicePreview(resp.voiceReport);
+                } catch (err) {
+                  els.voiceStatusText.className = 'text-[11px] font-medium text-[#DC2626]';
+                  els.voiceStatusText.textContent = err.message || 'Voice transcription failed.';
+                }
+              };
+              reader.readAsDataURL(blob);
+            };
+
+            recorder.start();
+          } catch (err) {
+            state.isRecordingVoice = false;
+            showToast('Microphone permission denied or unavailable. Type your report in the box instead.', 'warning');
+          }
+        }
+
+        function applyPendingVoiceReport() {
+          const vr = state.pendingVoiceReport;
+          if (!vr) return;
+
+          if (CATEGORIES[vr.category]) {
+            state.draft.category = vr.category;
+            if (!state.draft.customPhotoName) {
+              state.draft.image = CATEGORIES[vr.category].defaultImage;
+              els.formPhotoPreview.src = state.draft.image;
+            }
+            renderCategoryOptions();
+          }
+          if (SEVERITY_META[vr.severity]) {
+            state.draft.severity = vr.severity;
+            updateSeverityUI();
+          }
+          state.draft.title = vr.title || state.draft.title;
+          els.formTitleInput.value = state.draft.title;
+          if (vr.locationHint) {
+            state.draft.location = vr.locationHint;
+            els.formLocationInput.value = vr.locationHint;
+          }
+          state.draft.description = vr.description || state.draft.description;
+          els.formDescInput.value = state.draft.description;
+          state.draft.voiceLanguage = vr.detectedLanguage || state.voiceLanguage;
+          state.draft.voiceTranscript = vr.transcript || null;
+
+          els.voicePreviewCard.classList.add('hidden');
+          showToast('Voice report fields populated. Review location & submit.', 'success');
         }
 
         // ------------------------------------------------------------------
@@ -2625,6 +3867,9 @@
         }
 
         function closeReportModal() {
+          if (state.isRecordingVoice && state.mediaRecorder) {
+            state.mediaRecorder.stop();
+          }
           els.reportModalBackdrop.classList.add('hidden');
         }
 
@@ -2665,71 +3910,98 @@
             els.reviewGps.textContent = `${state.draft.lat.toFixed(4)}° N, ${state.draft.lng.toFixed(4)}° E`;
             els.reviewDesc.textContent = desc;
             els.reviewPhoto.src = state.draft.image;
+
+            const notes = [];
+            if (state.draft.aiSuggested) {
+              notes.push(`AI Vision Suggestion Confirmed (${state.draft.aiConfidence || 80}% conf.) · Will publish as Unverified until 5+ community upvotes`);
+            }
+            if (state.draft.voiceLanguage) {
+              notes.push(`Voice Input (${state.draft.voiceLanguage === 'kn-IN' ? 'Kannada' : 'English'})`);
+            }
+            if (notes.length > 0) {
+              els.reviewAiProvenance.textContent = notes.join(' · ');
+              els.reviewAiProvenance.classList.remove('hidden');
+            } else {
+              els.reviewAiProvenance.classList.add('hidden');
+            }
           }
           refreshIcons();
         }
 
-        function submitHazardReport() {
+        async function submitHazardReport() {
           const cat = CATEGORIES[state.draft.category];
-          const sevScore =
-            state.draft.severity === 'critical' ? 9.0 : state.draft.severity === 'medium' ? 6.8 : 4.2;
-          const nextNum = 1041 + state.hazards.length;
           const defaultLoc = inferStreetFromCoords(state.draft.x, state.draft.y);
           const loc = state.draft.location.trim() || defaultLoc;
           const title = state.draft.title.trim() || `${cat.shortLabel} hazard at ${loc.split(',')[0]}`;
-          const desc =
-            state.draft.description.trim() || 'Newly reported community hazard awaiting neighborhood verification.';
+          const desc = state.draft.description.trim() || 'Newly reported community hazard awaiting neighborhood verification.';
 
-          const newHazard = {
-            id: `HZ-${nextNum}`,
-            title,
-            category: state.draft.category,
-            severity: state.draft.severity,
-            severityScore: sevScore,
-            location: loc,
-            ward: inferWardFromCoords(state.draft.x, state.draft.y),
-            lat: state.draft.lat,
-            lng: state.draft.lng,
-            x: state.draft.x,
-            y: state.draft.y,
-            timestamp: 'Just now',
-            createdOrder: 100 + state.hazards.length + 1,
-            reporter: 'You (Citizen)',
-            confirmations: 1,
-            upvotedByUser: true,
-            status: 'reported',
-            description: desc,
-            image: state.draft.image,
-          };
+          els.reportNextBtn.disabled = true;
+          els.reportNextBtn.textContent = 'Publishing...';
 
-          state.hazards.unshift(newHazard);
-          state.selectedHazardId = newHazard.id;
-          state.draft.hasPinnedDraft = false;
-          closeReportModal();
-          setActiveView('map');
-          if (state.activeFilter !== 'all') {
-            setFilter('all');
-          } else {
-            renderMapPins();
-            renderDetailCard();
-            renderFeed();
+          try {
+            const payload = await apiRequest('/api/hazards', {
+              method: 'POST',
+              body: JSON.stringify({
+                title,
+                category: state.draft.category,
+                severity: state.draft.severity,
+                location: loc,
+                ward: inferWardFromCoords(state.draft.x, state.draft.y),
+                lat: state.draft.lat,
+                lng: state.draft.lng,
+                x: state.draft.x,
+                y: state.draft.y,
+                description: desc,
+                image: state.draft.image,
+                aiSuggested: state.draft.aiSuggested,
+                aiConfidence: state.draft.aiConfidence,
+                aiLabel: state.draft.aiLabel,
+                aiConfirmedByUser: state.draft.aiConfirmedByUser,
+                voiceLanguage: state.draft.voiceLanguage,
+                voiceTranscript: state.draft.voiceTranscript,
+              }),
+            });
+
+            state.selectedHazardId = payload.hazard.id;
+            state.selectedRiskZoneId = null;
+            state.draft.hasPinnedDraft = false;
+            closeReportModal();
+            setActiveView('map');
+            if (state.activeFilter !== 'all') {
+              setFilter('all');
+            }
+            applyServerStateSnapshot(payload);
+            if (state.googleMap && payload.hazard) {
+              state.googleMap.panTo({ lat: payload.hazard.lat, lng: payload.hazard.lng });
+              syncGoogleMapOverlays();
+            }
+            showToast(`Hazard ${payload.hazard.id} saved to database & live map.`, 'success');
+
+            state.draft.title = '';
+            state.draft.location = '';
+            state.draft.description = '';
+            state.draft.customPhotoName = '';
+            state.draft.aiSuggested = false;
+            state.draft.aiConfidence = null;
+            state.draft.aiLabel = null;
+            state.draft.aiConfirmedByUser = false;
+            state.draft.voiceLanguage = null;
+            state.draft.voiceTranscript = null;
+            state.pendingAiSuggestion = null;
+            state.pendingVoiceReport = null;
+            els.formTitleInput.value = '';
+            els.formLocationInput.value = '';
+            els.formDescInput.value = '';
+            els.voiceTextFallbackInput.value = '';
+            els.aiVisionReviewCard.classList.add('hidden');
+            els.voicePreviewCard.classList.add('hidden');
+            els.formPhotoCaption.textContent = 'Matched category field photo attached';
+          } catch (err) {
+            showToast(err.message || 'Failed to publish hazard report.', 'warning');
+          } finally {
+            els.reportNextBtn.disabled = false;
+            syncReportStepUI();
           }
-          renderRoutes();
-          if (state.googleMap) {
-            state.googleMap.panTo({ lat: newHazard.lat, lng: newHazard.lng });
-            syncGoogleMapOverlays();
-          }
-          showToast(`Hazard ${newHazard.id} published to the live community map.`, 'success');
-
-          // Reset draft fields for next report
-          state.draft.title = '';
-          state.draft.location = '';
-          state.draft.description = '';
-          state.draft.customPhotoName = '';
-          els.formTitleInput.value = '';
-          els.formLocationInput.value = '';
-          els.formDescInput.value = '';
-          els.formPhotoCaption.textContent = 'Matched category field photo attached';
         }
 
         function enterMapPickMode() {
@@ -2818,38 +4090,77 @@
         }
 
         // ------------------------------------------------------------------
-        // Analytics & Civic Brief Export
+        // Live Analytics (Zero Hardcoded Stats) & Civic Brief Export
         // ------------------------------------------------------------------
+        function computeFallbackAnalytics() {
+          const hazards = state.hazards;
+          const total = hazards.length;
+          const pendingCount = hazards.filter((h) => normalizeHazardStatus(h.status) === 'reported').length;
+          const verifiedOnlyCount = hazards.filter((h) => normalizeHazardStatus(h.status) === 'verified').length;
+          const assignedCount = hazards.filter((h) => normalizeHazardStatus(h.status) === 'assigned').length;
+          const inProgressCount = hazards.filter((h) => normalizeHazardStatus(h.status) === 'in_progress').length;
+          const resolvedCount = hazards.filter((h) => normalizeHazardStatus(h.status) === 'resolved').length;
+          const verifiedTotal = hazards.filter((h) => normalizeHazardStatus(h.status) !== 'reported').length;
+          const verifiedPct = total ? Math.round((verifiedTotal / total) * 100) : 0;
+          const criticalActive = hazards.filter((h) => h.severity === 'critical' && normalizeHazardStatus(h.status) !== 'resolved').length;
+          const evidenceBackedRepairs = hazards.filter((h) => normalizeHazardStatus(h.status) === 'resolved' && Boolean(h.afterImage)).length;
+          const totalConfirmations = hazards.reduce((s, h) => s + h.confirmations, 0);
+          const distinctReporters = new Set(hazards.map((h) => h.reporter)).size;
+          const wardNames = ['Marathahalli (Ward 85)', 'Bellandur (Ward 150)', 'Doddanekundi (Ward 85)', 'HSR Sector 2 (Ward 174)'];
+          const wardScores = wardNames.map((wardName) => {
+            const wh = hazards.filter((h) => h.ward === wardName);
+            const act = wh.filter((h) => normalizeHazardStatus(h.status) !== 'resolved');
+            const penalty = act.reduce((sum, h) => sum + (h.severity === 'critical' ? 14 : h.severity === 'medium' ? 8 : 4), 0);
+            const score = Math.max(20, Math.min(98, Math.round(95 - penalty + (wh.length - act.length) * 3)));
+            return {
+              name: wardName,
+              query: wardName.split(' ')[0],
+              score,
+              status: score < 65 ? 'High Risk Corridor' : score < 80 ? 'Active Maintenance' : 'Good Safety Index',
+            };
+          });
+          return {
+            total,
+            pendingCount,
+            verifiedOnlyCount,
+            assignedCount,
+            inProgressCount,
+            resolvedCount,
+            verifiedTotal,
+            verifiedPct,
+            criticalActive,
+            evidenceBackedRepairs,
+            avgResolutionHours: 0,
+            totalConfirmations,
+            distinctReporters,
+            wardScores,
+          };
+        }
+
         function renderAnalytics() {
-          const total = state.hazards.length;
-          const verifiedCount = state.hazards.filter(
-            (h) => h.status === 'verified' || h.status === 'forwarded' || h.status === 'resolved'
-          ).length;
-          const verifiedPct = total ? Math.round((verifiedCount / total) * 100) : 0;
-          const criticalActive = state.hazards.filter(
-            (h) => h.severity === 'critical' && h.status !== 'resolved'
-          ).length;
+          const a = state.analytics || computeFallbackAnalytics();
+          const total = a.total;
 
           const kpis = [
             {
               label: 'Total Hazards Reported',
-              value: `${total}`,
-              sub: `${criticalActive} critical active right now`,
+              value: `${a.total}`,
+              sub: `${a.criticalActive} critical active right now`,
             },
             {
-              label: 'Community Verified',
-              value: `${verifiedPct}%`,
-              sub: `${verifiedCount} of ${total} crossed 5+ upvotes`,
+              label: 'Community & Admin Verified',
+              value: `${a.verifiedPct}%`,
+              sub: `${a.verifiedTotal} of ${a.total} verified or in repair`,
             },
             {
               label: 'Avg. Resolution Time',
-              value: '38 hrs',
-              sub: '14% faster than previous quarter',
+              value: a.avgResolutionHours ? `${a.avgResolutionHours} hrs` : 'N/A',
+              sub: `${a.evidenceBackedRepairs} evidence-backed repairs`,
             },
             {
-              label: 'Active Volunteers',
-              value: '412',
-              sub: 'Marathahalli – Bellandur wards',
+              label: 'Community Confirmations',
+              value: `${a.totalConfirmations}`,
+              sub: `${a.distinctReporters} distinct active reporters`,
             },
           ];
 
@@ -2865,7 +4176,6 @@
             )
             .join('');
 
-          // Category Distribution Bars
           const catCounts = Object.values(CATEGORIES).map((cat) => {
             const count = state.hazards.filter((h) => h.category === cat.id).length;
             const pct = total ? Math.round((count / total) * 100) : 0;
@@ -2888,36 +4198,30 @@
             )
             .join('');
 
-          // Ward Safety Scores
-          const wards = [
-            { name: 'Bellandur (Ward 150)', query: 'Bellandur', score: 68, status: 'Needs Lighting Audit', barColor: 'bg-[#F59E0B]', textColor: 'text-[#B45309]' },
-            { name: 'Marathahalli (Ward 85)', query: 'Marathahalli', score: 72, status: 'High Pothole Load', barColor: 'bg-[#F59E0B]', textColor: 'text-[#B45309]' },
-            { name: 'Doddanekundi (Ward 85)', query: 'Ward 85', score: 79, status: 'Moderate Risk', barColor: 'bg-[#2563EB]', textColor: 'text-[#2563EB]' },
-            { name: 'HSR Layout Sector 2 (Ward 174)', query: 'HSR', score: 89, status: 'Good Safety Index', barColor: 'bg-[#10B981]', textColor: 'text-[#059669]' },
-          ];
-
-          els.wardChartContainer.innerHTML = wards
-            .map(
-              (w) => `
+          els.wardChartContainer.innerHTML = (a.wardScores || [])
+            .map((w) => {
+              const barColor = w.score < 65 ? 'bg-[#DC2626]' : w.score < 80 ? 'bg-[#F59E0B]' : 'bg-[#10B981]';
+              const textColor = w.score < 65 ? 'text-[#DC2626]' : w.score < 80 ? 'text-[#B45309]' : 'text-[#059669]';
+              return `
                 <button type="button" data-ward-query="${escapeHtml(w.query)}" class="analytics-ward-btn w-full text-left space-y-1.5 p-2 -mx-2 rounded-lg hover:bg-slate-50 transition-colors">
                   <div class="flex items-center justify-between text-xs gap-2">
                     <span class="font-medium text-slate-800">${escapeHtml(w.name)}</span>
-                    <span class="font-mono tabular-nums font-semibold ${w.textColor}">${w.score}/100 · ${escapeHtml(w.status)}</span>
+                    <span class="font-mono tabular-nums font-semibold ${textColor}">${w.score}/100 · ${escapeHtml(w.status)}</span>
                   </div>
                   <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
-                    <div class="h-full ${w.barColor} rounded-full" style="width: ${w.score}%"></div>
+                    <div class="h-full ${barColor} rounded-full" style="width: ${w.score}%"></div>
                   </div>
                 </button>
-              `
-            )
+              `;
+            })
             .join('');
 
-          // Resolution Pipeline
           const pipeline = [
-            { key: 'reported', filter: 'all', label: 'Reported (Pending)', count: state.hazards.filter((h) => h.status === 'reported').length, color: 'text-slate-700' },
-            { key: 'verified', filter: 'verified', label: 'Community Verified', count: state.hazards.filter((h) => h.status === 'verified').length, color: 'text-[#2563EB]' },
-            { key: 'forwarded', filter: 'verified', label: 'Forwarded to BBMP', count: state.hazards.filter((h) => h.status === 'forwarded').length, color: 'text-[#B45309]' },
-            { key: 'resolved', filter: 'resolved', label: 'Resolved', count: state.hazards.filter((h) => h.status === 'resolved').length, color: 'text-[#059669]' },
+            { key: 'reported', filter: 'all', label: 'Reported', count: a.pendingCount, color: 'text-slate-700' },
+            { key: 'verified', filter: 'verified', label: 'Verified', count: a.verifiedOnlyCount, color: 'text-[#2563EB]' },
+            { key: 'assigned', filter: 'verified', label: 'Assigned', count: a.assignedCount, color: 'text-[#B45309]' },
+            { key: 'in_progress', filter: 'verified', label: 'In Progress', count: a.inProgressCount, color: 'text-[#EA580C]' },
+            { key: 'resolved', filter: 'resolved', label: 'Resolved', count: a.resolvedCount, color: 'text-[#059669]' },
           ];
 
           els.pipelineContainer.innerHTML = pipeline
@@ -2957,10 +4261,334 @@
           });
         }
 
+        // ------------------------------------------------------------------
+        // Admin Dashboard (Auth, Live Stats, Repair Queue & Evidence Upload)
+        // ------------------------------------------------------------------
+        async function loadAdminStatus() {
+          try {
+            const status = await apiRequest('/api/admin/status');
+            state.adminAuthStatus = status;
+            if (status.authenticated && status.adminEmail) {
+              state.adminEmail = status.adminEmail;
+            }
+          } catch {
+            // Keep existing status
+          }
+        }
+
+        function renderAdminDashboard() {
+          const isAuthed = Boolean(state.adminToken);
+          els.adminAuthSection.classList.toggle('hidden', isAuthed);
+          els.adminWorkspace.classList.toggle('hidden', !isAuthed);
+
+          if (!isAuthed) {
+            const reqBootstrap = Boolean(state.adminAuthStatus?.requiresBootstrap);
+            els.adminAuthTitle.textContent = reqBootstrap ? 'Claim Municipal Admin Account' : 'Municipal Admin Sign In';
+            els.adminAuthSubtitle.textContent = reqBootstrap
+              ? 'First-run setup: create your authorized admin email and password to manage road repair tracking and evidence.'
+              : state.adminAuthStatus?.envPasscodeActive
+              ? 'Sign in using your configured admin passcode.'
+              : `Sign in as authorized municipal administrator${state.adminAuthStatus?.claimedEmail ? ` (${state.adminAuthStatus.claimedEmail})` : ''}.`;
+            els.adminConfirmPasswordWrap.classList.toggle('hidden', !reqBootstrap);
+            els.adminAuthSubmitBtn.textContent = reqBootstrap ? 'Create Admin Account & Sign In' : 'Sign In to Admin Dashboard';
+            els.adminSessionBar.innerHTML = `<span class="text-xs text-slate-500">Authentication required for repair mutations</span>`;
+            refreshIcons();
+            return;
+          }
+
+          els.adminSessionBar.innerHTML = `
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-50 border border-emerald-200 text-xs font-medium text-[#059669]">
+              <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
+              <span>${escapeHtml(state.adminEmail || 'Authorized Admin')}</span>
+            </span>
+            <button id="adminSignOutBtn" type="button" class="px-3 py-1.5 rounded-md border border-slate-200 bg-white hover:bg-slate-100 text-xs font-medium text-slate-700">
+              Sign Out
+            </button>
+          `;
+          document.getElementById('adminSignOutBtn')?.addEventListener('click', () => {
+            state.adminToken = null;
+            state.adminEmail = null;
+            renderAdminDashboard();
+            showToast('Signed out of Admin Dashboard.', 'info');
+          });
+
+          const a = state.analytics || computeFallbackAnalytics();
+          const zones = getActiveRiskZones();
+          const highRiskZones = zones.filter((z) => z.riskScore >= 60);
+
+          const adminKpis = [
+            { label: 'Pending Reports', value: a.pendingCount, tone: 'text-slate-900', sub: 'Awaiting 5+ upvotes or triage' },
+            { label: 'Critical Active', value: a.criticalActive, tone: 'text-[#DC2626]', sub: 'Immediate safety priority' },
+            { label: 'Assigned / In Repair', value: a.assignedCount + a.inProgressCount, tone: 'text-[#B45309]', sub: `${a.inProgressCount} crews active` },
+            { label: 'Resolved Repairs', value: a.resolvedCount, tone: 'text-[#059669]', sub: `${a.evidenceBackedRepairs} with after-photos` },
+            { label: 'High-Risk Zones (60+)', value: highRiskZones.length, tone: 'text-[#EA580C]', sub: `Top: ${zones[0]?.riskScore || 0}/100` },
+          ];
+
+          els.adminKpiGrid.innerHTML = adminKpis
+            .map(
+              (k) => `
+                <div class="bg-white border border-slate-200 rounded-xl p-4">
+                  <p class="text-xs font-medium text-slate-500">${escapeHtml(k.label)}</p>
+                  <p class="font-display font-bold text-2xl tabular-nums mt-1 ${k.tone}">${k.value}</p>
+                  <p class="text-[11px] text-slate-500 mt-1">${escapeHtml(k.sub)}</p>
+                </div>
+              `
+            )
+            .join('');
+
+          const filteredQueue = state.hazards.filter((h) => {
+            const st = normalizeHazardStatus(h.status);
+            if (state.adminFilter === 'reported') return st === 'reported';
+            if (state.adminFilter === 'critical') return h.severity === 'critical' && st !== 'resolved';
+            if (state.adminFilter === 'active_repair') return st === 'assigned' || st === 'in_progress';
+            if (state.adminFilter === 'resolved') return st === 'resolved';
+            return true;
+          });
+
+          els.adminQueueList.innerHTML = filteredQueue.length
+            ? filteredQueue
+                .map((h) => {
+                  const st = STATUS_META[normalizeHazardStatus(h.status)] || STATUS_META.reported;
+                  const sev = SEVERITY_META[h.severity] || SEVERITY_META.medium;
+                  const selected = h.id === state.adminSelectedHazardId;
+                  return `
+                    <button
+                      type="button"
+                      data-admin-hazard-id="${h.id}"
+                      class="admin-queue-row w-full text-left p-4 flex items-center justify-between gap-3 transition-colors ${
+                        selected ? 'bg-blue-50/70' : 'bg-white hover:bg-slate-50'
+                      }"
+                    >
+                      <div class="min-w-0 space-y-1">
+                        <div class="flex items-center gap-2 text-xs">
+                          <span class="font-mono font-semibold text-slate-500">${escapeHtml(h.id)}</span>
+                          <span class="font-semibold ${sev.textClass}">${escapeHtml(sev.label)}</span>
+                          <span class="text-slate-300">·</span>
+                          <span class="${st.textClass} font-semibold">${escapeHtml(st.label)}</span>
+                        </div>
+                        <p class="font-display font-semibold text-sm text-slate-900 truncate">${escapeHtml(h.title)}</p>
+                        <p class="text-xs text-slate-500 truncate">${escapeHtml(h.location)} · ${h.confirmations} confirmations</p>
+                      </div>
+                      <span class="text-xs font-medium text-[#2563EB] shrink-0">Edit →</span>
+                    </button>
+                  `;
+                })
+                .join('')
+            : `<p class="p-6 text-xs text-slate-500 text-center">No hazards in this repair queue filter.</p>`;
+
+          els.adminQueueList.querySelectorAll('.admin-queue-row').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              state.adminSelectedHazardId = btn.dataset.adminHazardId;
+              state.adminDraftAfterImage = null;
+              renderAdminDashboard();
+            });
+          });
+
+          renderAdminRepairEditor();
+
+          els.adminRiskZonesList.innerHTML = zones
+            .slice(0, 6)
+            .map(
+              (z) => `
+                <button
+                  type="button"
+                  data-admin-zone-id="${z.id}"
+                  class="admin-zone-btn w-full text-left p-2.5 rounded-lg border border-slate-200 hover:bg-slate-50 transition-colors flex items-center justify-between gap-2"
+                >
+                  <div class="min-w-0">
+                    <p class="text-xs font-semibold text-slate-900 truncate">${escapeHtml(z.name)}</p>
+                    <p class="text-[11px] text-slate-500 truncate">${escapeHtml(z.factors)}</p>
+                  </div>
+                  <span class="font-mono tabular-nums text-xs font-bold px-2 py-0.5 rounded text-white shrink-0" style="background:${z.color}">
+                    ${z.riskScore}
+                  </span>
+                </button>
+              `
+            )
+            .join('');
+
+          els.adminRiskZonesList.querySelectorAll('.admin-zone-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              state.selectedRiskZoneId = btn.dataset.adminZoneId;
+              state.selectedHazardId = null;
+              state.riskZonesMode = true;
+              syncMapToolbarButtons();
+              setActiveView('map');
+              renderRiskZones();
+              renderDetailCard();
+            });
+          });
+
+          refreshIcons();
+        }
+
+        function renderAdminRepairEditor() {
+          const hazard = state.hazards.find((h) => h.id === state.adminSelectedHazardId) || state.hazards[0];
+          if (!hazard) {
+            els.adminRepairEditorCard.innerHTML = `<p class="text-xs text-slate-500">Select a hazard from the queue to update repair tracking.</p>`;
+            return;
+          }
+          state.adminSelectedHazardId = hazard.id;
+          const stKey = normalizeHazardStatus(hazard.status);
+          const previewAfter = state.adminDraftAfterImage !== null ? state.adminDraftAfterImage : hazard.afterImage;
+
+          els.adminRepairEditorCard.innerHTML = `
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <span class="text-[11px] font-mono font-semibold text-slate-500">${escapeHtml(hazard.id)}</span>
+                <h3 class="font-display font-semibold text-sm text-slate-900 mt-0.5">${escapeHtml(hazard.title)}</h3>
+              </div>
+              <button id="adminJumpToMapBtn" type="button" class="text-xs font-semibold text-[#2563EB] hover:underline shrink-0">View Pin</button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <span class="block text-[10px] font-semibold text-slate-500 mb-1">Before (Reported)</span>
+                <img src="${escapeHtml(hazard.image)}" alt="Before repair" class="w-full h-24 object-cover rounded-lg border border-slate-200" />
+              </div>
+              <div>
+                <span class="block text-[10px] font-semibold text-[#059669] mb-1">After Repair Evidence</span>
+                ${
+                  previewAfter
+                    ? `<img src="${escapeHtml(previewAfter)}" alt="After repair" class="w-full h-24 object-cover rounded-lg border border-emerald-300" />`
+                    : `<div class="w-full h-24 rounded-lg border border-dashed border-slate-300 bg-slate-50 flex items-center justify-center text-[11px] text-slate-400 text-center p-2">No after-repair photo uploaded</div>`
+                }
+              </div>
+            </div>
+
+            <div class="space-y-3 text-xs">
+              <div>
+                <label for="adminRepairStatusSelect" class="block font-semibold text-slate-700 mb-1">Repair Status</label>
+                <select id="adminRepairStatusSelect" class="w-full px-2.5 py-2 border border-slate-200 rounded-lg bg-slate-50 text-slate-900">
+                  ${REPAIR_STAGES.map((stage) => `<option value="${stage}" ${stage === stKey ? 'selected' : ''}>${escapeHtml(STATUS_META[stage].label)}</option>`).join('')}
+                </select>
+              </div>
+
+              <div>
+                <label for="adminAssignedCrewInput" class="block font-semibold text-slate-700 mb-1">Assigned Crew / Unit</label>
+                <input id="adminAssignedCrewInput" type="text" value="${escapeHtml(hazard.assignedCrew || '')}" placeholder="e.g., BBMP Road Patch Squad-07" class="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-slate-900" />
+              </div>
+
+              <div>
+                <label for="adminRepairNotesInput" class="block font-semibold text-slate-700 mb-1">Repair Work Notes</label>
+                <textarea id="adminRepairNotesInput" rows="2" placeholder="Describe crew dispatch, patching, or completion check..." class="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-slate-900">${escapeHtml(hazard.repairNotes || '')}</textarea>
+              </div>
+
+              <div class="flex items-center justify-between gap-2">
+                <label class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-xs font-medium text-slate-700">
+                  <i data-lucide="camera" class="w-3.5 h-3.5"></i>
+                  <span>Upload After-Repair Photo</span>
+                  <input id="adminAfterPhotoInput" type="file" accept="image/jpeg,image/png,image/webp,image/*" class="hidden" />
+                </label>
+                <button id="adminSaveRepairBtn" type="button" class="px-4 py-2 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold">
+                  Save Update
+                </button>
+              </div>
+            </div>
+          `;
+
+          document.getElementById('adminJumpToMapBtn')?.addEventListener('click', () => {
+            state.selectedHazardId = hazard.id;
+            state.selectedRiskZoneId = null;
+            setActiveView('map');
+            renderMapPins();
+            renderDetailCard();
+            renderFeed();
+          });
+
+          document.getElementById('adminAfterPhotoInput')?.addEventListener('change', async (e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            try {
+              state.adminDraftAfterImage = await readFileAsCompressedDataUrl(file);
+              renderAdminRepairEditor();
+              showToast('After-repair evidence attached. Click Save Update to publish.', 'info');
+            } catch (err) {
+              showToast(err.message || 'Could not read image.', 'warning');
+            }
+          });
+
+          document.getElementById('adminSaveRepairBtn')?.addEventListener('click', saveAdminRepairUpdate);
+          refreshIcons();
+        }
+
+        async function saveAdminRepairUpdate() {
+          const hazardId = state.adminSelectedHazardId;
+          const status = document.getElementById('adminRepairStatusSelect')?.value || 'in_progress';
+          const assignedCrew = document.getElementById('adminAssignedCrewInput')?.value || '';
+          const notes = document.getElementById('adminRepairNotesInput')?.value || '';
+          const btn = document.getElementById('adminSaveRepairBtn');
+          if (btn) {
+            btn.disabled = true;
+            btn.textContent = 'Saving...';
+          }
+
+          try {
+            const payload = await apiRequest(`/api/hazards/${encodeURIComponent(hazardId)}/repair`, {
+              method: 'POST',
+              body: JSON.stringify({
+                status,
+                assignedCrew,
+                notes,
+                afterImage: state.adminDraftAfterImage !== null ? state.adminDraftAfterImage : undefined,
+              }),
+            });
+            state.adminDraftAfterImage = null;
+            applyServerStateSnapshot(payload);
+            showToast(`Repair tracking updated for ${hazardId} (${STATUS_META[status]?.label || status}).`, 'success');
+          } catch (err) {
+            showToast(err.message || 'Failed to update repair status.', 'warning');
+            if (String(err.message).toLowerCase().includes('sign-in')) {
+              state.adminToken = null;
+              renderAdminDashboard();
+            }
+          } finally {
+            if (btn) {
+              btn.disabled = false;
+              btn.textContent = 'Save Update';
+            }
+          }
+        }
+
+        async function handleAdminAuthSubmit(e) {
+          e.preventDefault();
+          els.adminAuthError.classList.add('hidden');
+          const email = els.adminEmailInput.value.trim();
+          const password = els.adminPasswordInput.value;
+          const reqBootstrap = Boolean(state.adminAuthStatus?.requiresBootstrap);
+
+          if (reqBootstrap && password !== els.adminPasswordConfirmInput.value) {
+            els.adminAuthError.textContent = 'Passwords do not match.';
+            els.adminAuthError.classList.remove('hidden');
+            return;
+          }
+
+          els.adminAuthSubmitBtn.disabled = true;
+          try {
+            const endpoint = reqBootstrap ? '/api/admin/bootstrap' : '/api/admin/login';
+            const resp = await apiRequest(endpoint, {
+              method: 'POST',
+              body: JSON.stringify({ email, password }),
+            });
+            state.adminToken = resp.token;
+            state.adminEmail = resp.adminEmail;
+            state.adminAuthStatus.requiresBootstrap = false;
+            els.adminPasswordInput.value = '';
+            els.adminPasswordConfirmInput.value = '';
+            renderAdminDashboard();
+            showToast(`Signed in as ${resp.adminEmail}.`, 'success');
+          } catch (err) {
+            els.adminAuthError.textContent = err.message || 'Authentication failed.';
+            els.adminAuthError.classList.remove('hidden');
+          } finally {
+            els.adminAuthSubmitBtn.disabled = false;
+          }
+        }
+
         function buildCivicBriefText() {
           const total = state.hazards.length;
-          const critical = state.hazards.filter((h) => h.severity === 'critical' && h.status !== 'resolved');
-          const verified = state.hazards.filter((h) => h.status === 'verified' || h.status === 'forwarded');
+          const critical = state.hazards.filter((h) => h.severity === 'critical' && normalizeHazardStatus(h.status) !== 'resolved');
+          const verified = state.hazards.filter((h) => normalizeHazardStatus(h.status) !== 'reported');
           const dateStr = new Date().toISOString().slice(0, 10);
 
           const lines = [
@@ -2976,7 +4604,7 @@
             '',
             ...critical.map(
               (h, idx) =>
-                `${idx + 1}. [${h.id}] ${h.title}\n   Category: ${CATEGORIES[h.category].label} | Severity: ${h.severityScore}/10\n   Location: ${h.location} (${h.ward})\n   GPS: ${h.lat.toFixed(4)} N, ${h.lng.toFixed(4)} E | Confirmations: ${h.confirmations} | Status: ${STATUS_META[h.status].label}\n`
+                `${idx + 1}. [${h.id}] ${h.title}\n   Category: ${CATEGORIES[h.category].label} | Severity: ${h.severityScore}/10\n   Location: ${h.location} (${h.ward})\n   GPS: ${h.lat.toFixed(4)} N, ${h.lng.toFixed(4)} E | Confirmations: ${h.confirmations} | Status: ${STATUS_META[normalizeHazardStatus(h.status)].label}\n`
             ),
             '------------------------------------------------------------------------',
             'Prepared via SafeRoute Community Road Safety Platform.',
@@ -2999,7 +4627,7 @@
               h.lat,
               h.lng,
               h.confirmations,
-              STATUS_META[h.status].label,
+              STATUS_META[normalizeHazardStatus(h.status)].label,
             ].join(',');
           });
           return [header, ...rows].join('\n');
@@ -3021,18 +4649,32 @@
         // Event Wiring
         // ------------------------------------------------------------------
         function syncMapToolbarButtons() {
+          const off = 'inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[34px] rounded-md text-xs font-medium text-slate-700 hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0';
           els.toggleClusterBtn.className = state.clusterMode
             ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[34px] rounded-md text-xs font-semibold bg-slate-900 text-white transition-colors whitespace-nowrap shrink-0'
-            : 'inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[34px] rounded-md text-xs font-medium text-slate-700 hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0';
+            : off;
 
           els.toggleHeatmapBtn.className = state.heatmapMode
             ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[34px] rounded-md text-xs font-semibold bg-[#DC2626] text-white transition-colors whitespace-nowrap shrink-0'
-            : 'inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[34px] rounded-md text-xs font-medium text-slate-700 hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0';
+            : off;
+
+          if (els.toggleRiskZonesBtn) {
+            els.toggleRiskZonesBtn.className = state.riskZonesMode
+              ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[34px] rounded-md text-xs font-semibold bg-[#EA580C] text-white transition-colors whitespace-nowrap shrink-0'
+              : off;
+          }
+
+          if (els.toggleNearbyAlertsBtn) {
+            els.toggleNearbyAlertsBtn.className = state.nearbyAlertsEnabled
+              ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[34px] rounded-md text-xs font-semibold bg-[#059669] text-white transition-colors whitespace-nowrap shrink-0'
+              : off;
+          }
         }
 
         function initEventListeners() {
           els.tabMapBtn.addEventListener('click', () => setActiveView('map'));
           els.tabAnalyticsBtn.addEventListener('click', () => setActiveView('analytics'));
+          els.tabAdminBtn?.addEventListener('click', () => setActiveView('admin'));
           els.brandResetBtn.addEventListener('click', () => {
             setActiveView('map');
             setFilter('all');
@@ -3058,6 +4700,26 @@
             state.clusterMode = !state.clusterMode;
             syncMapToolbarButtons();
             renderMapPins();
+          });
+
+          els.toggleRiskZonesBtn?.addEventListener('click', () => {
+            state.riskZonesMode = !state.riskZonesMode;
+            syncMapToolbarButtons();
+            renderRiskZones();
+            if (state.googleMap) syncGoogleMapOverlays();
+          });
+
+          els.toggleNearbyAlertsBtn?.addEventListener('click', toggleNearbyAlerts);
+          els.dismissNearbyAlertBtn?.addEventListener('click', stopNearbyAlerts);
+          els.focusNearbyHazardBtn?.addEventListener('click', () => {
+            const h = state.nearestVerifiedAlert?.hazard;
+            if (!h) return;
+            state.selectedHazardId = h.id;
+            state.selectedRiskZoneId = null;
+            renderMapPins();
+            renderDetailCard();
+            renderFeed();
+            if (state.googleMap) state.googleMap.panTo({ lat: h.lat, lng: h.lng });
           });
 
           els.modeGridBtn.addEventListener('click', () => setMapEngine('grid'));
@@ -3120,7 +4782,6 @@
             }
           });
 
-          // SVG Click handler for Map Pick Mode
           els.corridorSvg.addEventListener('click', (e) => {
             if (!state.isPickingOnMap) return;
             const rect = els.corridorSvg.getBoundingClientRect();
@@ -3152,7 +4813,6 @@
             openReportModal(2);
           });
 
-          // Safe Route Finder selectors, Swap & Quick Presets
           els.routeFrom.addEventListener('change', (e) => {
             state.routeFrom = e.target.value;
             renderRoutes();
@@ -3198,7 +4858,7 @@
             }
           });
 
-          // Report Hazard Modal
+          // Report Hazard Modal + Voice + AI Vision
           els.openReportModalBtn.addEventListener('click', () => openReportModal(1));
           els.closeReportModalBtn.addEventListener('click', closeReportModal);
           els.reportModalBackdrop.addEventListener('click', (e) => {
@@ -3211,6 +4871,13 @@
               updateSeverityUI();
             });
           });
+
+          document.querySelectorAll('.voice-lang-btn').forEach((btn) => {
+            btn.addEventListener('click', () => setVoiceLanguage(btn.dataset.voiceLang));
+          });
+          els.voiceRecordBtn?.addEventListener('click', toggleVoiceRecording);
+          els.voiceParseTextBtn?.addEventListener('click', parseVoiceTextNote);
+          els.applyVoiceReportBtn?.addEventListener('click', applyPendingVoiceReport);
 
           els.pinLocationBtn.addEventListener('click', pinCurrentLocationWithGeolocation);
 
@@ -3239,17 +4906,25 @@
           els.formLocationInput.addEventListener('input', (e) => (state.draft.location = e.target.value));
           els.formDescInput.addEventListener('input', (e) => (state.draft.description = e.target.value));
 
-          els.formPhotoInput.addEventListener('change', (e) => {
+          els.formPhotoInput.addEventListener('change', async (e) => {
             const file = e.target.files?.[0];
             if (!file) return;
-            const reader = new FileReader();
-            reader.onload = (ev) => {
-              state.draft.image = ev.target.result;
+            try {
+              const dataUrl = await readFileAsCompressedDataUrl(file);
+              state.draft.image = dataUrl;
               state.draft.customPhotoName = file.name;
-              els.formPhotoPreview.src = state.draft.image;
+              els.formPhotoPreview.src = dataUrl;
               els.formPhotoCaption.textContent = `Uploaded: ${file.name}`;
-            };
-            reader.readAsDataURL(file);
+              analyzeHazardPhotoWithAi();
+            } catch (err) {
+              showToast(err.message || 'Unable to process selected photo.', 'warning');
+            }
+          });
+
+          els.analyzePhotoAiBtn?.addEventListener('click', analyzeHazardPhotoWithAi);
+          els.confirmAiSuggestionBtn?.addEventListener('click', confirmPendingAiSuggestion);
+          els.dismissAiSuggestionBtn?.addEventListener('click', () => {
+            els.aiVisionReviewCard.classList.add('hidden');
           });
 
           els.reportBackBtn.addEventListener('click', () => {
@@ -3266,6 +4941,21 @@
             } else {
               submitHazardReport();
             }
+          });
+
+          // Admin Auth & Queue Filters
+          els.adminAuthForm?.addEventListener('submit', handleAdminAuthSubmit);
+          els.adminQueueFilters?.querySelectorAll('.admin-filter-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              state.adminFilter = btn.dataset.adminFilter || 'all';
+              els.adminQueueFilters.querySelectorAll('.admin-filter-btn').forEach((b) => {
+                const active = b === btn;
+                b.className = active
+                  ? 'admin-filter-btn px-2.5 py-1.5 rounded-md bg-slate-900 text-white text-xs font-medium whitespace-nowrap'
+                  : 'admin-filter-btn px-2.5 py-1.5 rounded-md bg-slate-100 text-slate-700 text-xs font-medium whitespace-nowrap';
+              });
+              renderAdminDashboard();
+            });
           });
 
           // Export Modal
@@ -3312,6 +5002,7 @@
         renderFeed();
         initEventListeners();
         refreshIcons();
+        hydrateFromServer();
       })();
     </script>
   </body>
