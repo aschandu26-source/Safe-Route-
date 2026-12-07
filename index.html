@@ -1,0 +1,3318 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SafeRoute — Community Road Safety &amp; Hazard Reporting</title>
+    <meta
+      name="description"
+      content="Civic-tech road safety dashboard for reporting, verifying, and routing around urban road hazards in Bengaluru."
+    />
+    <meta property="og:title" content="SafeRoute — Community Road Safety & Hazard Reporting" />
+    <meta
+      property="og:description"
+      content="Civic-tech road safety dashboard for reporting, verifying, and routing around urban road hazards in Bengaluru."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            fontFamily: {
+              display: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+              sans: ['"DM Sans"', 'system-ui', 'sans-serif'],
+              mono: ['"JetBrains Mono"', 'monospace'],
+            },
+            colors: {
+              civic: {
+                navy: '#0F172A',
+                slate: '#1E293B',
+                blue: '#2563EB',
+                amber: '#F59E0B',
+                crimson: '#DC2626',
+                emerald: '#10B981',
+                canvas: '#F8FAFC',
+              },
+            },
+          },
+        },
+      };
+    </script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+      body {
+        font-family: 'DM Sans', system-ui, sans-serif;
+        background-color: #f8fafc;
+        color: #0f172a;
+        -webkit-font-smoothing: antialiased;
+      }
+      .tabular-nums {
+        font-variant-numeric: tabular-nums;
+      }
+      .map-grid-bg {
+        background-color: #f1f5f9;
+        background-image:
+          linear-gradient(to right, rgba(148, 163, 184, 0.14) 1px, transparent 1px),
+          linear-gradient(to bottom, rgba(148, 163, 184, 0.14) 1px, transparent 1px);
+        background-size: 32px 32px;
+      }
+      .custom-scrollbar::-webkit-scrollbar {
+        width: 6px;
+        height: 6px;
+      }
+      .custom-scrollbar::-webkit-scrollbar-track {
+        background: transparent;
+      }
+      .custom-scrollbar::-webkit-scrollbar-thumb {
+        background: #cbd5e1;
+        border-radius: 9999px;
+      }
+      .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+        background: #94a3b8;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          transition-duration: 0.01ms !important;
+          animation-duration: 0.01ms !important;
+        }
+      }
+      .pin-marker {
+        transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
+        transform-box: fill-box;
+        transform-origin: center;
+      }
+      .hazard-pin:hover .pin-marker,
+      .cluster-pin:hover .pin-marker {
+        transform: scale(1.16);
+      }
+      .route-animate {
+        stroke-dasharray: 10 7;
+        animation: dashMove 18s linear infinite;
+      }
+      @keyframes dashMove {
+        to {
+          stroke-dashoffset: -240;
+        }
+      }
+    </style>
+  </head>
+  <body class="min-h-screen flex flex-col bg-[#F8FAFC] text-slate-900">
+    <!-- Top Bar: Strictly 3 clean zones -->
+    <header class="bg-[#0F172A] text-white border-b border-slate-800 shrink-0">
+      <div class="max-w-[1600px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4 sm:gap-8">
+        <!-- Zone 1: Single-line Brand Wordmark -->
+        <button
+          id="brandResetBtn"
+          type="button"
+          class="flex items-center gap-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 rounded-md px-1 py-1 whitespace-nowrap shrink-0"
+        >
+          <span class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-[#2563EB] text-white shrink-0">
+            <i data-lucide="shield-alert" class="w-4 h-4"></i>
+          </span>
+          <span class="font-display font-bold text-lg tracking-tight text-white">SafeRoute</span>
+        </button>
+
+        <!-- Zone 2: Primary View Switcher -->
+        <nav aria-label="Primary Views" class="flex items-center gap-2 sm:gap-6">
+          <button
+            id="tabMapBtn"
+            type="button"
+            data-view="map"
+            class="view-tab px-3 py-2 text-sm font-medium border-b-2 border-[#2563EB] text-white transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+          >
+            Live Map
+          </button>
+          <button
+            id="tabAnalyticsBtn"
+            type="button"
+            data-view="analytics"
+            class="view-tab px-3 py-2 text-sm font-medium border-b-2 border-transparent text-slate-300 hover:text-white transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+          >
+            Analytics &amp; Impact
+          </button>
+        </nav>
+
+        <!-- Zone 3: Single Primary Action CTA -->
+        <div class="shrink-0">
+          <button
+            id="openReportModalBtn"
+            type="button"
+            class="inline-flex items-center gap-2 px-4 py-2 min-h-[40px] rounded-lg bg-[#2563EB] hover:bg-blue-500 active:bg-blue-700 text-white text-sm font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300"
+          >
+            <i data-lucide="plus" class="w-4 h-4"></i>
+            <span>Report Hazard</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Workspace Corridor & Filter Toolbar -->
+    <div id="corridorToolbar" class="bg-white border-b border-slate-200 shrink-0">
+      <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <i data-lucide="map-pin" class="w-4 h-4 text-[#2563EB] shrink-0"></i>
+          <span class="font-display font-semibold text-sm text-slate-900 truncate">
+            Marathahalli – Bellandur Corridor, Bengaluru
+          </span>
+          <span class="hidden sm:inline text-slate-300" aria-hidden="true">·</span>
+          <span class="hidden sm:inline text-xs font-mono tabular-nums text-slate-500 whitespace-nowrap">
+            Wards 85, 150, 174
+          </span>
+        </div>
+
+        <!-- Interactive Filter Controls -->
+        <div id="filterBar" class="flex items-center gap-1.5 overflow-x-auto custom-scrollbar py-0.5 max-w-full" role="tablist" aria-label="Hazard Filters">
+          <button type="button" data-filter="all" class="filter-btn px-3 py-1.5 min-h-[34px] text-xs font-medium rounded-md bg-slate-900 text-white transition-colors whitespace-nowrap shrink-0">
+            All Hazards
+          </button>
+          <button type="button" data-filter="critical" class="filter-btn px-3 py-1.5 min-h-[34px] text-xs font-medium rounded-md bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors whitespace-nowrap shrink-0">
+            Critical Only
+          </button>
+          <button type="button" data-filter="unlit" class="filter-btn px-3 py-1.5 min-h-[34px] text-xs font-medium rounded-md bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors whitespace-nowrap shrink-0">
+            Unlit Roads
+          </button>
+          <button type="button" data-filter="verified" class="filter-btn px-3 py-1.5 min-h-[34px] text-xs font-medium rounded-md bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors whitespace-nowrap shrink-0">
+            Verified
+          </button>
+          <button type="button" data-filter="resolved" class="filter-btn px-3 py-1.5 min-h-[34px] text-xs font-medium rounded-md bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors whitespace-nowrap shrink-0">
+            Resolved
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Map Pick Banner (shown only during Step 2 map-click picking) -->
+    <div id="mapPickBanner" class="hidden bg-[#2563EB] text-white px-4 sm:px-6 py-2.5 border-b border-blue-700">
+      <div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2 text-sm font-medium">
+          <i data-lucide="crosshair" class="w-4 h-4 shrink-0"></i>
+          <span>Click anywhere on the corridor map to pin the exact hazard location.</span>
+        </div>
+        <button
+          id="cancelMapPickBtn"
+          type="button"
+          class="px-3 py-1.5 rounded-md bg-white/15 hover:bg-white/25 text-xs font-semibold text-white whitespace-nowrap shrink-0"
+        >
+          Cancel Pinning
+        </button>
+      </div>
+    </div>
+
+    <!-- VIEW 1: LIVE MAP + COMMUNITY FEED -->
+    <main id="mapView" class="flex-1 flex flex-col lg:flex-row max-w-[1600px] w-full mx-auto min-h-0">
+      <!-- Left / Main Interactive Map Canvas (70% Desktop) -->
+      <section class="relative w-full lg:w-[70%] h-[500px] sm:h-[580px] lg:h-[calc(100vh-118px)] border-b lg:border-b-0 lg:border-r border-slate-200 map-grid-bg overflow-hidden flex flex-col">
+        <!-- Map Controls Overlay (Top Left) -->
+        <div class="absolute top-3 left-3 z-20 flex flex-wrap items-center gap-2">
+          <div class="inline-flex items-center bg-white border border-slate-200 rounded-lg p-1 shadow-sm">
+            <button
+              id="modeGridBtn"
+              type="button"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[34px] rounded-md text-xs font-semibold bg-slate-900 text-white transition-colors whitespace-nowrap shrink-0"
+            >
+              <i data-lucide="map" class="w-3.5 h-3.5"></i>
+              <span>Corridor Grid</span>
+            </button>
+            <button
+              id="modeSatelliteBtn"
+              type="button"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[34px] rounded-md text-xs font-medium text-slate-700 hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0"
+            >
+              <i data-lucide="satellite" class="w-3.5 h-3.5"></i>
+              <span>Satellite</span>
+            </button>
+            <button
+              id="modeGoogleBtn"
+              type="button"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[34px] rounded-md text-xs font-medium text-slate-700 hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0"
+            >
+              <i data-lucide="globe" class="w-3.5 h-3.5"></i>
+              <span>Google Map</span>
+            </button>
+          </div>
+
+          <div class="inline-flex items-center bg-white border border-slate-200 rounded-lg p-1 shadow-sm">
+            <button
+              id="toggleClusterBtn"
+              type="button"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[34px] rounded-md text-xs font-medium text-slate-700 hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0"
+            >
+              <i data-lucide="layers" class="w-3.5 h-3.5"></i>
+              <span>Cluster Pins</span>
+            </button>
+            <button
+              id="toggleHeatmapBtn"
+              type="button"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[34px] rounded-md text-xs font-medium text-slate-700 hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0"
+            >
+              <i data-lucide="flame" class="w-3.5 h-3.5"></i>
+              <span>Risk Heatmap</span>
+            </button>
+          </div>
+
+          <div id="gridZoomControls" class="inline-flex items-center bg-white border border-slate-200 rounded-lg p-1 shadow-sm">
+            <button
+              id="zoomInBtn"
+              type="button"
+              title="Zoom in"
+              aria-label="Zoom in"
+              class="p-1.5 min-w-[32px] min-h-[32px] flex items-center justify-center rounded-md text-slate-700 hover:bg-slate-100"
+            >
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+            </button>
+            <button
+              id="zoomOutBtn"
+              type="button"
+              title="Zoom out"
+              aria-label="Zoom out"
+              class="p-1.5 min-w-[32px] min-h-[32px] flex items-center justify-center rounded-md text-slate-700 hover:bg-slate-100"
+            >
+              <i data-lucide="minus" class="w-3.5 h-3.5"></i>
+            </button>
+            <button
+              id="resetZoomBtn"
+              type="button"
+              title="Reset view"
+              class="px-2 py-1 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md whitespace-nowrap"
+            >
+              Reset
+            </button>
+          </div>
+        </div>
+
+        <!-- Google Maps Notice (only shown if Google Map mode clicked without API key or load failure) -->
+        <div
+          id="googleMapNotice"
+          class="hidden absolute top-16 left-3 z-20 max-w-md bg-white/95 backdrop-blur-sm border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-700 shadow-sm flex items-center justify-between gap-2"
+        >
+          <span id="googleMapNoticeText">Unable to load live Google Map. Check your API key in Google Maps Settings or continue using Corridor Grid / Satellite.</span>
+          <button id="dismissGoogleNoticeBtn" type="button" class="text-slate-400 hover:text-slate-700 shrink-0" aria-label="Dismiss notice">
+            <i data-lucide="x" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+
+        <!-- Live Google Maps Container (explicit full height to prevent 0x0 collapse) -->
+        <div id="googleMapContainer" class="hidden w-full h-full flex-1"></div>
+
+        <!-- Interactive Map Legend (Click any severity/status to filter or focus) -->
+        <div id="mapLegendBar" class="hidden sm:flex absolute top-3 right-3 z-20 items-center gap-1.5 bg-white/95 backdrop-blur-sm border border-slate-200 rounded-lg p-1 text-xs text-slate-700 shadow-sm">
+          <button type="button" data-legend-severity="critical" class="legend-filter-btn inline-flex items-center gap-1.5 px-2 py-1 rounded-md hover:bg-red-50 font-medium transition-colors whitespace-nowrap">
+            <span class="w-2.5 h-2.5 rounded-full bg-[#DC2626]"></span>Critical
+          </button>
+          <button type="button" data-legend-severity="medium" class="legend-filter-btn inline-flex items-center gap-1.5 px-2 py-1 rounded-md hover:bg-amber-50 font-medium transition-colors whitespace-nowrap">
+            <span class="w-2.5 h-2.5 rounded-full bg-[#F59E0B]"></span>Medium
+          </button>
+          <button type="button" data-legend-severity="low" class="legend-filter-btn inline-flex items-center gap-1.5 px-2 py-1 rounded-md hover:bg-blue-50 font-medium transition-colors whitespace-nowrap">
+            <span class="w-2.5 h-2.5 rounded-full bg-[#2563EB]"></span>Low
+          </button>
+          <button type="button" data-legend-severity="resolved" class="legend-filter-btn inline-flex items-center gap-1.5 px-2 py-1 rounded-md hover:bg-emerald-50 font-medium transition-colors whitespace-nowrap">
+            <span class="w-2.5 h-2.5 rounded-full bg-[#10B981]"></span>Resolved
+          </button>
+        </div>
+
+        <!-- Interactive SVG Corridor Map -->
+        <div id="svgMapWrapper" class="flex-1 w-full h-full relative select-none overflow-hidden">
+          <svg
+            id="corridorSvg"
+            viewBox="0 0 1000 680"
+            preserveAspectRatio="xMidYMid slice"
+            class="w-full h-full block"
+            role="img"
+            aria-label="Interactive road hazard map of Marathahalli to Bellandur corridor in Bengaluru"
+          >
+            <defs>
+              <radialGradient id="heatCritical" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#DC2626" stop-opacity="0.42" />
+                <stop offset="55%" stop-color="#F59E0B" stop-opacity="0.20" />
+                <stop offset="100%" stop-color="#F59E0B" stop-opacity="0" />
+              </radialGradient>
+              <radialGradient id="heatMedium" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#F59E0B" stop-opacity="0.34" />
+                <stop offset="100%" stop-color="#F59E0B" stop-opacity="0" />
+              </radialGradient>
+              <pattern id="schoolZonePattern" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                <line x1="0" y1="0" x2="0" y2="12" stroke="#F59E0B" stroke-width="2" stroke-opacity="0.28" />
+              </pattern>
+              <linearGradient id="satTerrainGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#1E2D24" />
+                <stop offset="50%" stop-color="#223026" />
+                <stop offset="100%" stop-color="#19261E" />
+              </linearGradient>
+              <radialGradient id="satLakeGrad" cx="45%" cy="45%" r="60%">
+                <stop offset="0%" stop-color="#0F3A5F" />
+                <stop offset="75%" stop-color="#0A2842" />
+                <stop offset="100%" stop-color="#071C30" />
+              </radialGradient>
+              <pattern id="satUrbanGrid" width="38" height="38" patternUnits="userSpaceOnUse">
+                <rect x="2" y="2" width="14" height="10" rx="1" fill="#334155" fill-opacity="0.45" />
+                <rect x="20" y="4" width="12" height="14" rx="1" fill="#475569" fill-opacity="0.38" />
+                <rect x="4" y="18" width="11" height="15" rx="1" fill="#3F4E46" fill-opacity="0.45" />
+                <rect x="19" y="22" width="15" height="11" rx="1" fill="#2D3A33" fill-opacity="0.5" />
+              </pattern>
+            </defs>
+
+            <g id="mapTransformGroup">
+              <!-- Base Vector Land Layer (Corridor Grid Mode) -->
+              <g id="vectorBaseLayer">
+                <rect x="-200" y="-200" width="1400" height="1080" fill="#F1F5F9" />
+                <rect x="60" y="50" width="190" height="130" rx="10" fill="#E2E8F0" fill-opacity="0.55" />
+                <rect x="330" y="185" width="150" height="130" rx="10" fill="#E2E8F0" fill-opacity="0.5" />
+                <rect x="605" y="65" width="180" height="125" rx="10" fill="#E2E8F0" fill-opacity="0.55" />
+                <rect x="740" y="250" width="170" height="145" rx="10" fill="#DCFCE7" fill-opacity="0.55" stroke="#86EFAC" stroke-width="1" />
+
+                <!-- Bellandur Lake -->
+                <path
+                  d="M 40 430 C 90 385, 225 390, 290 435 C 345 475, 330 560, 270 605 C 200 650, 95 635, 50 580 C 15 535, 10 465, 40 430 Z"
+                  fill="#DBEAFE"
+                  stroke="#93C5FD"
+                  stroke-width="2"
+                />
+                <text x="165" y="520" text-anchor="middle" fill="#1E40AF" font-family="Plus Jakarta Sans, sans-serif" font-size="14" font-weight="600" opacity="0.75">
+                  Bellandur Lake
+                </text>
+              </g>
+
+              <!-- Aerial Satellite Imagery Layer (Satellite Mode) -->
+              <g id="satelliteBaseLayer" class="hidden">
+                <rect x="-200" y="-200" width="1400" height="1080" fill="url(#satTerrainGrad)" />
+                <rect x="-200" y="-200" width="1400" height="1080" fill="url(#satUrbanGrid)" />
+                <!-- Green belt & tree canopy patches -->
+                <ellipse cx="145" cy="295" rx="85" ry="52" fill="#143D28" opacity="0.85" />
+                <ellipse cx="825" cy="315" rx="95" ry="70" fill="#15472E" opacity="0.82" />
+                <ellipse cx="395" cy="245" rx="68" ry="48" fill="#1A422D" opacity="0.75" />
+                <!-- Rooftop building footprints with shadow -->
+                <g fill="#475569" stroke="#64748B" stroke-width="0.8">
+                  <rect x="615" y="340" width="110" height="46" rx="4" fill="#334155" />
+                  <rect x="590" y="455" width="128" height="48" rx="4" fill="#334155" />
+                  <rect x="740" y="468" width="132" height="44" rx="4" fill="#334155" />
+                  <rect x="75" y="65" width="52" height="30" rx="2" />
+                  <rect x="142" y="72" width="44" height="24" rx="2" />
+                  <rect x="620" y="76" width="58" height="28" rx="2" />
+                  <rect x="695" y="142" width="64" height="32" rx="2" />
+                  <rect x="352" y="198" width="46" height="30" rx="2" />
+                </g>
+                <!-- Bellandur Lake Satellite Bathymetry -->
+                <path
+                  d="M 40 430 C 90 385, 225 390, 290 435 C 345 475, 330 560, 270 605 C 200 650, 95 635, 50 580 C 15 535, 10 465, 40 430 Z"
+                  fill="url(#satLakeGrad)"
+                  stroke="#38BDF8"
+                  stroke-opacity="0.45"
+                  stroke-width="2"
+                />
+                <text x="165" y="520" text-anchor="middle" fill="#BAE6FD" font-family="Plus Jakarta Sans, sans-serif" font-size="14" font-weight="600" opacity="0.9">
+                  Bellandur Lake
+                </text>
+              </g>
+
+              <!-- School Safety Zone -->
+              <rect
+                x="560"
+                y="245"
+                width="135"
+                height="66"
+                rx="8"
+                fill="url(#schoolZonePattern)"
+                stroke="#D97706"
+                stroke-width="1.5"
+                stroke-dasharray="4 3"
+              />
+              <text x="627" y="274" text-anchor="middle" fill="#D97706" font-family="DM Sans, sans-serif" font-size="10.5" font-weight="700">
+                SCHOOL ZONE
+              </text>
+              <text x="627" y="289" text-anchor="middle" fill="#B45309" font-family="DM Sans, sans-serif" font-size="9.5">
+                New Horizon / Govt School
+              </text>
+
+              <!-- Tech Parks & Civic Landmarks -->
+              <g id="landmarkCardsLayer" font-family="DM Sans, sans-serif" font-size="10.5" fill="#475569">
+                <rect x="615" y="340" width="110" height="46" rx="6" fill="#FFFFFF" fill-opacity="0.92" stroke="#CBD5E1" stroke-width="1" />
+                <text x="670" y="361" text-anchor="middle" font-weight="600" fill="#1E293B">Cessna Tech Park</text>
+                <text x="670" y="375" text-anchor="middle" font-size="9" fill="#64748B">IT Corridor</text>
+
+                <rect x="590" y="455" width="128" height="48" rx="6" fill="#FFFFFF" fill-opacity="0.92" stroke="#CBD5E1" stroke-width="1" />
+                <text x="654" y="476" text-anchor="middle" font-weight="600" fill="#1E293B">RMZ Ecospace</text>
+                <text x="654" y="490" text-anchor="middle" font-size="9" fill="#64748B">Bellandur Campus</text>
+
+                <rect x="740" y="468" width="132" height="44" rx="6" fill="#FFFFFF" fill-opacity="0.92" stroke="#CBD5E1" stroke-width="1" />
+                <text x="806" y="488" text-anchor="middle" font-weight="600" fill="#1E293B">Prestige Tech Park</text>
+                <text x="806" y="502" text-anchor="middle" font-size="9" fill="#64748B">Kadubeesanahalli</text>
+              </g>
+
+              <!-- Secondary Neighborhood Streets -->
+              <g id="secondaryRoadBorders" stroke="#CBD5E1" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" fill="none">
+                <path d="M 520 118 L 890 118" />
+                <path d="M 520 225 L 860 225 L 860 390" />
+                <path d="M 335 395 L 335 555 L 485 595" />
+                <path d="M 185 335 L 510 335" />
+                <path d="M 520 420 L 895 420 L 895 570" />
+                <path d="M 90 190 L 490 190" />
+              </g>
+              <g id="secondaryRoadFills" stroke="#FFFFFF" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" fill="none">
+                <path d="M 520 118 L 890 118" />
+                <path d="M 520 225 L 860 225 L 860 390" />
+                <path d="M 335 395 L 335 555 L 485 595" />
+                <path d="M 185 335 L 510 335" />
+                <path d="M 520 420 L 895 420 L 895 570" />
+                <path d="M 90 190 L 490 190" />
+              </g>
+
+              <!-- ORR Service Roads (East & West flanks) -->
+              <path d="M 488 70 L 488 585 L 250 645" stroke="#94A3B8" stroke-width="7" stroke-linecap="round" fill="none" />
+              <path d="M 552 70 L 552 595 L 300 660" stroke="#94A3B8" stroke-width="7" stroke-linecap="round" fill="none" />
+              <path id="serviceRdFillW" d="M 488 70 L 488 585 L 250 645" stroke="#F8FAFC" stroke-width="4.5" stroke-linecap="round" fill="none" />
+              <path id="serviceRdFillE" d="M 552 70 L 552 595 L 300 660" stroke="#F8FAFC" stroke-width="4.5" stroke-linecap="round" fill="none" />
+
+              <!-- HAL Airport Road / Marathahalli Bridge East-West -->
+              <path d="M 40 118 L 520 118" stroke="#64748B" stroke-width="18" stroke-linecap="round" fill="none" />
+              <path id="halRdFill" d="M 40 118 L 520 118" stroke="#E2E8F0" stroke-width="13" stroke-linecap="round" fill="none" />
+
+              <!-- Outer Ring Road (ORR) Main Spine -->
+              <path d="M 520 30 L 520 585 L 260 655" stroke="#475569" stroke-width="24" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+              <path id="orrMainFill" d="M 520 30 L 520 585 L 260 655" stroke="#FFFFFF" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+              <path d="M 520 30 L 520 585 L 260 655" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="10 8" stroke-linecap="round" fill="none" />
+
+              <!-- Sarjapur Road Cross -->
+              <path d="M 80 610 L 660 590 L 940 590" stroke="#64748B" stroke-width="16" stroke-linecap="round" fill="none" />
+              <path id="sarjapurFill" d="M 80 610 L 660 590 L 940 590" stroke="#FFFFFF" stroke-width="11" stroke-linecap="round" fill="none" />
+
+              <!-- Major Junction Nodes -->
+              <g id="junctionNodesLayer">
+                <circle cx="520" cy="118" r="14" fill="#FFFFFF" stroke="#334155" stroke-width="3" />
+                <text x="520" y="96" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="700" fill="#0F172A">
+                  Marathahalli Bridge
+                </text>
+
+                <circle cx="820" cy="118" r="9" fill="#FFFFFF" stroke="#475569" stroke-width="2.5" />
+                <text x="820" y="98" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10.5" font-weight="600" fill="#1E293B">
+                  Kundalahalli Gate
+                </text>
+
+                <circle cx="520" cy="335" r="11" fill="#FFFFFF" stroke="#334155" stroke-width="2.5" />
+                <text x="418" y="322" text-anchor="end" font-family="DM Sans, sans-serif" font-size="10.5" font-weight="600" fill="#334155">
+                  Kadubeesanahalli Jn
+                </text>
+
+                <circle cx="520" cy="465" r="11" fill="#FFFFFF" stroke="#334155" stroke-width="2.5" />
+                <text x="462" y="468" text-anchor="end" font-family="DM Sans, sans-serif" font-size="10.5" font-weight="600" fill="#334155">
+                  Ecospace Flyover
+                </text>
+
+                <circle cx="310" cy="605" r="12" fill="#FFFFFF" stroke="#334155" stroke-width="3" />
+                <text x="310" y="636" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="700" fill="#0F172A">
+                  Iblur Junction
+                </text>
+              </g>
+
+              <!-- Road Street Labels -->
+              <g id="roadStreetLabels" font-family="DM Sans, sans-serif" font-size="10" font-weight="600" fill="#475569">
+                <text x="235" y="122" text-anchor="middle">HAL Old Airport Road</text>
+                <text x="695" y="114" text-anchor="middle">Varthur Main Rd</text>
+                <text x="536" y="275" transform="rotate(-90 536 275)" text-anchor="middle" fill="#334155">Outer Ring Road (ORR)</text>
+                <text x="476" y="405" transform="rotate(-90 476 405)" text-anchor="middle" fill="#64748B" font-size="9">ORR Service Rd</text>
+                <text x="322" y="485" transform="rotate(-90 322 485)" text-anchor="middle">Bellandur Lake Rd</text>
+                <text x="720" y="220" text-anchor="middle">Spice Garden Rd</text>
+                <text x="760" y="594" text-anchor="middle">Sarjapur Main Rd</text>
+              </g>
+
+              <!-- Heatmap Layer (Toggled via Risk Heatmap button) -->
+              <g id="heatmapLayer" class="hidden pointer-events-none"></g>
+
+              <!-- Safe Route Recommender SVG Paths Layer -->
+              <g id="routePathsLayer" class="pointer-events-none"></g>
+
+              <!-- Hazard Markers / Clusters Layer -->
+              <g id="pinsLayer"></g>
+            </g>
+          </svg>
+        </div>
+
+        <!-- Safe Route Recommender Widget (Bottom Left Overlay) -->
+        <div class="absolute bottom-3 left-3 z-20 w-[calc(100%-24px)] sm:w-[375px] bg-white/95 backdrop-blur-sm border border-slate-200 rounded-xl shadow-sm">
+          <div class="px-3.5 py-2.5 border-b border-slate-200 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <i data-lucide="navigation" class="w-4 h-4 text-[#2563EB]"></i>
+              <h2 class="font-display font-semibold text-sm text-slate-900">Safe Route Finder</h2>
+            </div>
+            <button
+              id="toggleRoutePanelBtn"
+              type="button"
+              aria-expanded="true"
+              class="text-xs font-medium text-slate-500 hover:text-slate-900 px-1.5 py-0.5 rounded"
+            >
+              Hide
+            </button>
+          </div>
+          <div id="routePanelBody" class="p-3.5 space-y-2.5">
+            <div class="flex items-end gap-1.5">
+              <div class="flex-1 min-w-0">
+                <label for="routeFrom" class="block text-[11px] font-medium text-slate-500 mb-1">From</label>
+                <select id="routeFrom" class="w-full text-xs font-medium text-slate-800 bg-slate-50 border border-slate-200 rounded-md px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                  <option value="marathahalli" selected>Marathahalli Bridge</option>
+                  <option value="kundalahalli">Kundalahalli Gate</option>
+                  <option value="spicegarden">Spice Garden Bus Stop</option>
+                  <option value="munnekollal">Munnekollal Cross</option>
+                  <option value="kadubeesanahalli">Kadubeesanahalli</option>
+                  <option value="cessna">Cessna Business Park</option>
+                  <option value="bellandur">Bellandur Lake Gate</option>
+                  <option value="ecospace">RMZ Ecospace</option>
+                  <option value="prestige">Prestige Tech Park</option>
+                  <option value="iblu">Iblur Junction</option>
+                </select>
+              </div>
+              <button
+                id="swapRouteBtn"
+                type="button"
+                title="Swap origin and destination"
+                aria-label="Swap origin and destination"
+                class="mb-0.5 p-1.5 min-w-[30px] min-h-[30px] flex items-center justify-center rounded-md border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 shrink-0"
+              >
+                <i data-lucide="arrow-left-right" class="w-3.5 h-3.5"></i>
+              </button>
+              <div class="flex-1 min-w-0">
+                <label for="routeTo" class="block text-[11px] font-medium text-slate-500 mb-1">To</label>
+                <select id="routeTo" class="w-full text-xs font-medium text-slate-800 bg-slate-50 border border-slate-200 rounded-md px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                  <option value="marathahalli">Marathahalli Bridge</option>
+                  <option value="kundalahalli">Kundalahalli Gate</option>
+                  <option value="spicegarden">Spice Garden Bus Stop</option>
+                  <option value="munnekollal">Munnekollal Cross</option>
+                  <option value="kadubeesanahalli">Kadubeesanahalli</option>
+                  <option value="cessna">Cessna Business Park</option>
+                  <option value="bellandur">Bellandur Lake Gate</option>
+                  <option value="ecospace">RMZ Ecospace</option>
+                  <option value="prestige">Prestige Tech Park</option>
+                  <option value="iblu" selected>Iblur Junction</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Quick Corridor Presets -->
+            <div class="flex items-center gap-1.5 overflow-x-auto custom-scrollbar pb-0.5">
+              <button type="button" data-preset="marathahalli:ecospace" class="route-preset-btn px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-[11px] font-medium text-slate-700 whitespace-nowrap shrink-0">
+                Marathahalli → Ecospace
+              </button>
+              <button type="button" data-preset="kundalahalli:iblu" class="route-preset-btn px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-[11px] font-medium text-slate-700 whitespace-nowrap shrink-0">
+                Kundalahalli → Iblur
+              </button>
+              <button type="button" data-preset="bellandur:prestige" class="route-preset-btn px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-[11px] font-medium text-slate-700 whitespace-nowrap shrink-0">
+                Lake Gate → Prestige
+              </button>
+            </div>
+
+            <div id="routeComparisonCards" class="grid grid-cols-1 gap-1.5 max-h-[210px] overflow-y-auto custom-scrollbar">
+              <!-- Populated dynamically by JS -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Selected Hazard Detail Card (Bottom/Top Right Map Overlay) -->
+        <div
+          id="hazardDetailCard"
+          class="hidden absolute top-14 right-3 z-30 w-[calc(100%-24px)] sm:w-[340px] bg-white border border-slate-200 rounded-xl shadow-md overflow-hidden"
+          role="dialog"
+          aria-label="Hazard Details"
+        >
+          <!-- Dynamically populated -->
+        </div>
+      </section>
+
+      <!-- Right Live Community Feed Drawer (30% Desktop) -->
+      <aside class="w-full lg:w-[30%] lg:min-w-[340px] bg-white flex flex-col lg:h-[calc(100vh-118px)]">
+        <div class="p-4 border-b border-slate-200 space-y-3 shrink-0">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h1 class="font-display font-bold text-base text-slate-900">Community Hazard Feed</h1>
+              <p class="text-xs text-slate-500 mt-0.5">
+                <span id="feedCountLabel" class="font-mono tabular-nums font-medium text-slate-700">0</span> active reports · Bengaluru East
+              </p>
+            </div>
+            <button
+              id="sortFeedBtn"
+              type="button"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors whitespace-nowrap shrink-0"
+            >
+              <i data-lucide="arrow-up-down" class="w-3.5 h-3.5"></i>
+              <span id="sortFeedLabel">Recent</span>
+            </button>
+          </div>
+
+          <div class="relative">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input
+              id="feedSearchInput"
+              type="search"
+              placeholder="Search street, landmark, or issue..."
+              class="w-full pl-9 pr-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#2563EB] focus:bg-white"
+            />
+          </div>
+        </div>
+
+        <div id="hazardFeedList" class="flex-1 overflow-y-auto custom-scrollbar divide-y divide-slate-200">
+          <!-- Populated dynamically -->
+        </div>
+      </aside>
+    </main>
+
+    <!-- VIEW 2: ANALYTICS & IMPACT -->
+    <main id="analyticsView" class="hidden flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-5">
+        <div>
+          <h1 class="font-display font-bold text-2xl sm:text-3xl text-slate-900 tracking-tight">
+            Community Impact &amp; Civic Analytics
+          </h1>
+          <p class="text-sm text-slate-600 mt-1">
+            Aggregated road safety diagnostics and ward-level response metrics across Marathahalli – Bellandur.
+          </p>
+        </div>
+        <button
+          id="exportCivicReportBtn"
+          type="button"
+          class="inline-flex items-center gap-2 px-4 py-2.5 min-h-[40px] rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white text-sm font-semibold transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
+        >
+          <i data-lucide="file-text" class="w-4 h-4"></i>
+          <span>Export Civic Report</span>
+        </button>
+      </div>
+
+      <!-- 4 KPI Summary Cards -->
+      <section id="analyticsKpiGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <!-- Populated dynamically -->
+      </section>
+
+      <!-- Breakdown Charts Row -->
+      <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Hazards by Category -->
+        <div class="bg-white border border-slate-200 rounded-xl p-5 sm:p-6">
+          <div class="flex items-center justify-between gap-2 mb-5">
+            <div>
+              <h2 class="font-display font-semibold text-base text-slate-900">Hazards by Category</h2>
+              <p class="text-xs text-slate-500 mt-0.5">Live distribution across all community submissions</p>
+            </div>
+            <span class="text-xs font-mono tabular-nums text-slate-500">Current Cycle</span>
+          </div>
+          <div id="categoryChartContainer" class="space-y-4">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+
+        <!-- Ward-Level Safety Scores -->
+        <div class="bg-white border border-slate-200 rounded-xl p-5 sm:p-6">
+          <div class="flex items-center justify-between gap-2 mb-5">
+            <div>
+              <h2 class="font-display font-semibold text-base text-slate-900">Ward-Level Safety Index</h2>
+              <p class="text-xs text-slate-500 mt-0.5">Composite street lighting, pavement quality &amp; drainage score</p>
+            </div>
+            <span class="text-xs font-mono tabular-nums text-slate-500">Scale 0–100</span>
+          </div>
+          <div id="wardChartContainer" class="space-y-4">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+      </section>
+
+      <!-- Civic Resolution Pipeline Summary -->
+      <section class="bg-white border border-slate-200 rounded-xl p-5 sm:p-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+          <div>
+            <h2 class="font-display font-semibold text-base text-slate-900">Resolution &amp; Escalation Pipeline</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Reports crossing 5 community confirmations automatically qualify for BBMP escalation</p>
+          </div>
+        </div>
+        <div id="pipelineContainer" class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <!-- Populated dynamically -->
+        </div>
+      </section>
+    </main>
+
+    <!-- 3-STEP REPORT A HAZARD MODAL -->
+    <div
+      id="reportModalBackdrop"
+      class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="reportModalTitle"
+    >
+      <div class="bg-white border border-slate-200 rounded-xl w-full max-w-xl max-h-[92vh] flex flex-col shadow-xl overflow-hidden">
+        <!-- Modal Header -->
+        <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
+          <div>
+            <h2 id="reportModalTitle" class="font-display font-bold text-lg text-slate-900">Report a Road Hazard</h2>
+            <p id="reportStepSubtitle" class="text-xs text-slate-500 mt-0.5">Step 1 of 3 · Select category and severity</p>
+          </div>
+          <button
+            id="closeReportModalBtn"
+            type="button"
+            aria-label="Close modal"
+            class="p-2 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+          >
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+
+        <!-- Step Progress Strip -->
+        <div class="px-5 pt-3 pb-1 shrink-0">
+          <div class="grid grid-cols-3 gap-2">
+            <div id="stepBar1" class="h-1.5 rounded-full bg-[#2563EB]"></div>
+            <div id="stepBar2" class="h-1.5 rounded-full bg-slate-200"></div>
+            <div id="stepBar3" class="h-1.5 rounded-full bg-slate-200"></div>
+          </div>
+        </div>
+
+        <!-- Modal Body -->
+        <div class="p-5 overflow-y-auto custom-scrollbar flex-1 space-y-5">
+          <!-- STEP 1 -->
+          <div id="reportStep1" class="space-y-5">
+            <div>
+              <label class="block text-sm font-semibold text-slate-800 mb-2.5">Hazard Category</label>
+              <div id="categoryOptionsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <!-- Populated dynamically -->
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-sm font-semibold text-slate-800 mb-2.5">Severity Level</label>
+              <div id="severityOptionsGrid" class="grid grid-cols-3 gap-2.5">
+                <button type="button" data-severity="low" class="sev-option p-3 rounded-lg border border-slate-200 text-left hover:border-slate-300 transition-colors">
+                  <div class="flex items-center gap-2 font-semibold text-sm text-slate-900">
+                    <span class="w-2.5 h-2.5 rounded-full bg-[#2563EB]"></span>Low
+                  </div>
+                  <p class="text-xs text-slate-500 mt-1">Minor wear or inconvenience</p>
+                </button>
+                <button type="button" data-severity="medium" class="sev-option p-3 rounded-lg border border-slate-200 text-left hover:border-slate-300 transition-colors">
+                  <div class="flex items-center gap-2 font-semibold text-sm text-slate-900">
+                    <span class="w-2.5 h-2.5 rounded-full bg-[#F59E0B]"></span>Medium
+                  </div>
+                  <p class="text-xs text-slate-500 mt-1">Slows traffic or trips riders</p>
+                </button>
+                <button type="button" data-severity="critical" class="sev-option p-3 rounded-lg border border-[#DC2626] bg-red-50/40 text-left transition-colors">
+                  <div class="flex items-center gap-2 font-semibold text-sm text-slate-900">
+                    <span class="w-2.5 h-2.5 rounded-full bg-[#DC2626]"></span>Critical
+                  </div>
+                  <p class="text-xs text-slate-500 mt-1">Immediate crash or safety risk</p>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- STEP 2 -->
+          <div id="reportStep2" class="hidden space-y-4">
+            <div>
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <button
+                  id="pinLocationBtn"
+                  type="button"
+                  class="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[34px] rounded-md bg-[#2563EB] hover:bg-blue-700 text-xs font-semibold text-white transition-colors"
+                >
+                  <i data-lucide="locate-fixed" class="w-3.5 h-3.5"></i>
+                  <span id="pinLocationBtnLabel">Pin Location</span>
+                </button>
+                <div class="flex items-center gap-2">
+                  <button
+                    id="autoDetectGpsBtn"
+                    type="button"
+                    class="inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[34px] rounded-md bg-slate-100 hover:bg-slate-200 text-xs font-medium text-slate-700"
+                  >
+                    <i data-lucide="compass" class="w-3.5 h-3.5"></i>
+                    <span>Corridor GPS</span>
+                  </button>
+                  <button
+                    id="pickOnMapBtn"
+                    type="button"
+                    class="inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[34px] rounded-md bg-blue-50 hover:bg-blue-100 text-xs font-semibold text-[#2563EB]"
+                  >
+                    <i data-lucide="map-pin" class="w-3.5 h-3.5"></i>
+                    <span>Click on Map</span>
+                  </button>
+                </div>
+              </div>
+              <div class="grid grid-cols-2 gap-2.5 p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs">
+                <div>
+                  <span class="text-slate-500 block">Latitude</span>
+                  <span id="formLatDisplay" class="font-mono tabular-nums font-semibold text-slate-900">12.9352° N</span>
+                </div>
+                <div>
+                  <span class="text-slate-500 block">Longitude</span>
+                  <span id="formLngDisplay" class="font-mono tabular-nums font-semibold text-slate-900">77.6948° E</span>
+                </div>
+              </div>
+              <p id="geolocationStatusText" class="text-[11px] text-slate-500 mt-1.5">
+                Click "Pin Location" to capture your device coordinates via Browser Geolocation, or pick directly on the map.
+              </p>
+            </div>
+
+            <div>
+              <label for="formTitleInput" class="block text-sm font-semibold text-slate-800 mb-1.5">Hazard Title</label>
+              <input
+                id="formTitleInput"
+                type="text"
+                placeholder="e.g., Deep crater near Bellandur Gate bus stop"
+                class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+              />
+            </div>
+
+            <div>
+              <label for="formLocationInput" class="block text-sm font-semibold text-slate-800 mb-1.5">Street &amp; Nearby Landmark</label>
+              <input
+                id="formLocationInput"
+                type="text"
+                placeholder="e.g., ORR Service Road, opp. Cessna Business Park"
+                class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+              />
+            </div>
+
+            <div>
+              <label for="formDescInput" class="block text-sm font-semibold text-slate-800 mb-1.5">Safety Details</label>
+              <textarea
+                id="formDescInput"
+                rows="2"
+                placeholder="Describe visibility, lane obstruction, or peak-hour impact..."
+                class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+              ></textarea>
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <label class="text-sm font-semibold text-slate-800">Photo Evidence</label>
+                <label class="cursor-pointer text-xs font-semibold text-[#2563EB] hover:underline">
+                  Upload Photo
+                  <input id="formPhotoInput" type="file" accept="image/*" class="hidden" />
+                </label>
+              </div>
+              <div class="border border-slate-200 rounded-lg overflow-hidden bg-slate-50 flex items-center gap-3 p-2.5">
+                <img
+                  id="formPhotoPreview"
+                  src="./src/assets/images/hazard_pothole_orr_1796640466722.jpg"
+                  alt="Hazard photo preview"
+                  referrerpolicy="no-referrer"
+                  class="w-24 h-18 object-cover rounded-md border border-slate-200 shrink-0"
+                />
+                <div class="text-xs text-slate-600 space-y-1">
+                  <p id="formPhotoCaption" class="font-medium text-slate-800">Matched category field photo attached</p>
+                  <p class="text-slate-500">Upload a custom photo from your device or submit with the geo-tagged preview.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- STEP 3 -->
+          <div id="reportStep3" class="hidden space-y-4">
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+              <div class="flex items-start justify-between gap-3">
+                <div>
+                  <p id="reviewMetaLine" class="text-xs font-medium text-slate-500"></p>
+                  <h3 id="reviewTitle" class="font-display font-bold text-base text-slate-900 mt-1"></h3>
+                  <p id="reviewLocation" class="text-xs text-slate-600 mt-1"></p>
+                </div>
+                <span id="reviewGps" class="text-xs font-mono tabular-nums text-slate-500 shrink-0"></span>
+              </div>
+              <p id="reviewDesc" class="text-sm text-slate-700 leading-relaxed"></p>
+              <img
+                id="reviewPhoto"
+                src="./src/assets/images/hazard_pothole_orr_1796640466722.jpg"
+                alt="Review hazard evidence"
+                referrerpolicy="no-referrer"
+                class="w-full h-44 object-cover rounded-lg border border-slate-200"
+              />
+            </div>
+            <p class="text-xs text-slate-500">
+              Submitting places this marker on the live community map immediately. Five neighborhood confirmations automatically escalate it for municipal review.
+            </p>
+          </div>
+        </div>
+
+        <!-- Modal Footer -->
+        <div class="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-3 shrink-0">
+          <button
+            id="reportBackBtn"
+            type="button"
+            class="hidden px-4 py-2 min-h-[40px] rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-sm font-medium text-slate-700"
+          >
+            Back
+          </button>
+          <div class="flex items-center gap-2 ml-auto">
+            <button
+              id="reportNextBtn"
+              type="button"
+              class="px-5 py-2 min-h-[40px] rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-sm font-semibold transition-colors"
+            >
+              Continue
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- EXPORT CIVIC REPORT MODAL -->
+    <div
+      id="exportModalBackdrop"
+      class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="exportModalTitle"
+    >
+      <div class="bg-white border border-slate-200 rounded-xl w-full max-w-2xl max-h-[90vh] flex flex-col shadow-xl overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
+          <div>
+            <h2 id="exportModalTitle" class="font-display font-bold text-lg text-slate-900">Municipal Civic Safety Brief</h2>
+            <p class="text-xs text-slate-500 mt-0.5">BBMP Mahadevapura Zone &amp; Bengaluru Traffic Police Dispatch Summary</p>
+          </div>
+          <button id="closeExportModalBtn" type="button" aria-label="Close export modal" class="p-2 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+        <div class="p-5 overflow-y-auto custom-scrollbar flex-1 space-y-4">
+          <pre id="exportBriefPreview" class="p-4 bg-slate-50 border border-slate-200 rounded-lg font-mono text-xs text-slate-800 whitespace-pre-wrap leading-relaxed"></pre>
+        </div>
+        <div class="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-end gap-2.5">
+          <button id="copyBriefBtn" type="button" class="px-4 py-2 min-h-[40px] rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-sm font-medium text-slate-700">
+            Copy Summary
+          </button>
+          <button id="downloadCsvBtn" type="button" class="px-4 py-2 min-h-[40px] rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-sm font-medium text-slate-700">
+            Download CSV
+          </button>
+          <button id="downloadTxtBtn" type="button" class="px-4 py-2 min-h-[40px] rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-sm font-semibold">
+            Download Brief (.txt)
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- TOAST NOTIFICATION -->
+    <div
+      id="toastContainer"
+      aria-live="polite"
+      class="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 max-w-sm pointer-events-none"
+    ></div>
+
+    <script>
+      (function () {
+        'use strict';
+
+        // ------------------------------------------------------------------
+        // Domain Constants & Category Metadata
+        // ------------------------------------------------------------------
+        const CATEGORIES = {
+          pothole: {
+            id: 'pothole',
+            label: 'Potholes & Road Damage',
+            shortLabel: 'Pothole',
+            icon: 'alert-triangle',
+            defaultImage: './src/assets/images/hazard_pothole_orr_1796640466722.jpg',
+          },
+          streetlight: {
+            id: 'streetlight',
+            label: 'Broken / Missing Streetlights',
+            shortLabel: 'Dark Zone',
+            icon: 'lightbulb-off',
+            defaultImage: './src/assets/images/hazard_dark_zone_1796640467347.jpg',
+          },
+          waterlogging: {
+            id: 'waterlogging',
+            label: 'Waterlogging & Open Drains',
+            shortLabel: 'Drain / Flood',
+            icon: 'cloud-rain',
+            defaultImage: './src/assets/images/hazard_waterlogging_1796640467575.jpg',
+          },
+          speedbreaker: {
+            id: 'speedbreaker',
+            label: 'Unmarked Speed Breakers / Blind Turns',
+            shortLabel: 'Speed Breaker',
+            icon: 'octagon-alert',
+            defaultImage: './src/assets/images/hazard_speedbreaker_1796640468440.jpg',
+          },
+          footpath: {
+            id: 'footpath',
+            label: 'Encroached Footpaths',
+            shortLabel: 'Footpath',
+            icon: 'footprints',
+            defaultImage: './src/assets/images/hazard_footpath_1796640468461.jpg',
+          },
+        };
+
+        const SEVERITY_META = {
+          critical: { label: 'Critical', color: '#DC2626', textClass: 'text-[#DC2626]', bgClass: 'bg-red-50' },
+          medium: { label: 'Medium', color: '#F59E0B', textClass: 'text-[#B45309]', bgClass: 'bg-amber-50' },
+          low: { label: 'Low', color: '#2563EB', textClass: 'text-[#2563EB]', bgClass: 'bg-blue-50' },
+        };
+
+        const STATUS_META = {
+          reported: { label: 'Reported', icon: 'clock', textClass: 'text-slate-600' },
+          verified: { label: 'Community Verified', icon: 'shield-check', textClass: 'text-[#2563EB]' },
+          forwarded: { label: 'Forwarded to Civic Body', icon: 'send', textClass: 'text-[#B45309]' },
+          resolved: { label: 'Resolved', icon: 'check-circle-2', textClass: 'text-[#10B981]' },
+        };
+
+        const VERIFICATION_THRESHOLD = 5;
+
+        // ------------------------------------------------------------------
+        // Pre-Populated Bengaluru Community Hazards (10 Realistic Entries)
+        // ------------------------------------------------------------------
+        const INITIAL_HAZARDS = [
+          {
+            id: 'HZ-1041',
+            title: 'Deep cratered pothole on ORR Service Road',
+            category: 'pothole',
+            severity: 'critical',
+            severityScore: 9.4,
+            location: 'ORR Service Rd, near Marathahalli Bridge Bus Bay',
+            ward: 'Marathahalli (Ward 85)',
+            lat: 12.9562,
+            lng: 77.7011,
+            x: 488,
+            y: 158,
+            timestamp: '18 mins ago',
+            createdOrder: 100,
+            reporter: 'Ananya R.',
+            confirmations: 8,
+            upvotedByUser: false,
+            status: 'verified',
+            description: 'Water-filled asphalt collapse spanning nearly 1.2m across the left two-wheeler lane right after the bridge ramp.',
+            image: './src/assets/images/hazard_pothole_orr_1796640466722.jpg',
+          },
+          {
+            id: 'HZ-1042',
+            title: 'Zero street lighting along Bellandur Lake bend',
+            category: 'streetlight',
+            severity: 'critical',
+            severityScore: 9.1,
+            location: 'Bellandur Lake Road, North Bund Stretch',
+            ward: 'Bellandur (Ward 150)',
+            lat: 12.9315,
+            lng: 77.6744,
+            x: 335,
+            y: 455,
+            timestamp: '42 mins ago',
+            createdOrder: 99,
+            reporter: 'Karthik M.',
+            confirmations: 11,
+            upvotedByUser: false,
+            status: 'forwarded',
+            description: 'Seven consecutive LED poles offline since Tuesday evening, creating a 350m pitch-dark blind curve for evening commuters.',
+            image: './src/assets/images/hazard_dark_zone_1796640467347.jpg',
+          },
+          {
+            id: 'HZ-1043',
+            title: 'Overflowing storm drain & lane flooding',
+            category: 'waterlogging',
+            severity: 'critical',
+            severityScore: 8.9,
+            location: 'Kadubeesanahalli Underpass Entry, ORR East Service Rd',
+            ward: 'Doddanekundi (Ward 85)',
+            lat: 12.9412,
+            lng: 77.6989,
+            x: 552,
+            y: 358,
+            timestamp: '1 hr ago',
+            createdOrder: 98,
+            reporter: 'Deepak N.',
+            confirmations: 6,
+            upvotedByUser: false,
+            status: 'verified',
+            description: 'Open culvert grate is choked with silt, leaving 8 inches of murky standing water across the service road entry.',
+            image: './src/assets/images/hazard_waterlogging_1796640467575.jpg',
+          },
+          {
+            id: 'HZ-1044',
+            title: 'Unmarked concrete speed hump outside school gate',
+            category: 'speedbreaker',
+            severity: 'medium',
+            severityScore: 7.4,
+            location: 'Munnekollal Cross Rd, New Horizon School Zone',
+            ward: 'Marathahalli (Ward 85)',
+            lat: 12.9488,
+            lng: 77.7072,
+            x: 622,
+            y: 232,
+            timestamp: '2 hrs ago',
+            createdOrder: 97,
+            reporter: 'Priya S.',
+            confirmations: 4,
+            upvotedByUser: false,
+            status: 'reported',
+            description: 'Yellow reflective strips have completely worn off; two-wheelers brake abruptly near morning school drop-off.',
+            image: './src/assets/images/hazard_speedbreaker_1796640468440.jpg',
+          },
+          {
+            id: 'HZ-1045',
+            title: 'Broken footpath slabs & parked scooters near Tech Park',
+            category: 'footpath',
+            severity: 'medium',
+            severityScore: 6.8,
+            location: 'ORR East Footpath, outside Prestige Tech Park Gate 2',
+            ward: 'Bellandur (Ward 150)',
+            lat: 12.9369,
+            lng: 77.6998,
+            x: 748,
+            y: 448,
+            timestamp: '3 hrs ago',
+            createdOrder: 96,
+            reporter: 'Rohan V.',
+            confirmations: 5,
+            upvotedByUser: false,
+            status: 'verified',
+            description: 'Collapsed storm-drain cover slabs and illegal scooter parking force pedestrians to walk directly in fast ORR traffic.',
+            image: './src/assets/images/hazard_footpath_1796640468461.jpg',
+          },
+          {
+            id: 'HZ-1046',
+            title: 'Unlit junction approach near Ecospace Ramp',
+            category: 'streetlight',
+            severity: 'critical',
+            severityScore: 8.7,
+            location: 'RMZ Ecospace Flyover South Exit, Bellandur',
+            ward: 'Bellandur (Ward 150)',
+            lat: 12.9278,
+            lng: 77.6852,
+            x: 520,
+            y: 505,
+            timestamp: '4 hrs ago',
+            createdOrder: 95,
+            reporter: 'Meera K.',
+            confirmations: 4,
+            upvotedByUser: false,
+            status: 'reported',
+            description: 'High-mast junction floodlight is tripping every 10 minutes, masking merging bus traffic at night.',
+            image: './src/assets/images/hazard_dark_zone_1796640467347.jpg',
+          },
+          {
+            id: 'HZ-1047',
+            title: 'Clustered potholes at Kundalahalli Signal turn',
+            category: 'pothole',
+            severity: 'medium',
+            severityScore: 7.2,
+            location: 'Varthur Main Rd, Kundalahalli Gate Junction',
+            ward: 'Doddanekundi (Ward 85)',
+            lat: 12.9571,
+            lng: 77.7165,
+            x: 785,
+            y: 122,
+            timestamp: '5 hrs ago',
+            createdOrder: 94,
+            reporter: 'Suresh B.',
+            confirmations: 7,
+            upvotedByUser: false,
+            status: 'forwarded',
+            description: 'Three adjacent craters right at the left-turn filter lane slowing morning buses and creating swerve risks.',
+            image: './src/assets/images/hazard_pothole_orr_1796640466722.jpg',
+          },
+          {
+            id: 'HZ-1048',
+            title: 'Blind turn obstruction & faded lane markings',
+            category: 'speedbreaker',
+            severity: 'low',
+            severityScore: 4.5,
+            location: 'Green Glen Layout Main Rd, Bellandur',
+            ward: 'Bellandur (Ward 150)',
+            lat: 12.9242,
+            lng: 77.6775,
+            x: 410,
+            y: 342,
+            timestamp: '8 hrs ago',
+            createdOrder: 93,
+            reporter: 'Nikhil P.',
+            confirmations: 3,
+            upvotedByUser: false,
+            status: 'reported',
+            description: 'Overgrown avenue foliage obscures oncoming vehicles at the 90-degree bend near the community park.',
+            image: './src/assets/images/hazard_speedbreaker_1796640468440.jpg',
+          },
+          {
+            id: 'HZ-1049',
+            title: 'Stagnant rainwater pool near Iblur Loop',
+            category: 'waterlogging',
+            severity: 'medium',
+            severityScore: 6.5,
+            location: 'Sarjapur Rd Slip Lane, Iblur Junction',
+            ward: 'HSR Sector 2 (Ward 174)',
+            lat: 12.9194,
+            lng: 77.6652,
+            x: 338,
+            y: 598,
+            timestamp: '1 day ago',
+            createdOrder: 92,
+            reporter: 'Divya T.',
+            confirmations: 9,
+            upvotedByUser: false,
+            status: 'resolved',
+            description: 'Choked shoulder drain cleared by BBMP maintenance crew after 9 community verifications; lane is dry.',
+            image: './src/assets/images/hazard_waterlogging_1796640467575.jpg',
+          },
+          {
+            id: 'HZ-1050',
+            title: 'Exposed cable trench on Spice Garden footpath',
+            category: 'footpath',
+            severity: 'low',
+            severityScore: 4.8,
+            location: 'Spice Garden Rd, near Bus Stop',
+            ward: 'Marathahalli (Ward 85)',
+            lat: 12.9522,
+            lng: 77.7095,
+            x: 715,
+            y: 222,
+            timestamp: '1 day ago',
+            createdOrder: 91,
+            reporter: 'Arjun G.',
+            confirmations: 6,
+            upvotedByUser: false,
+            status: 'resolved',
+            description: 'Utility trench has been backfilled and concrete footpath slabs restored cleanly for pedestrians.',
+            image: './src/assets/images/hazard_footpath_1796640468461.jpg',
+          },
+        ];
+
+        const GOOGLE_MAPS_RAW_KEY = '%VITE_GOOGLE_MAPS_API_KEY%';
+        const GOOGLE_MAPS_API_KEY = GOOGLE_MAPS_RAW_KEY.startsWith('%VITE_') ? '' : GOOGLE_MAPS_RAW_KEY;
+
+        // Route Nodes & Preset Corridor Pairs for Safe Route Recommender
+        const ROUTE_NODES = {
+          marathahalli: { name: 'Marathahalli Bridge', x: 520, y: 118, lat: 12.9569, lng: 77.7011 },
+          kundalahalli: { name: 'Kundalahalli Gate', x: 820, y: 118, lat: 12.9571, lng: 77.7165 },
+          spicegarden: { name: 'Spice Garden Bus Stop', x: 705, y: 185, lat: 12.9522, lng: 77.7095 },
+          munnekollal: { name: 'Munnekollal Cross', x: 650, y: 225, lat: 12.9488, lng: 77.7072 },
+          kadubeesanahalli: { name: 'Kadubeesanahalli', x: 520, y: 335, lat: 12.9412, lng: 77.6989 },
+          cessna: { name: 'Cessna Business Park', x: 670, y: 365, lat: 12.9395, lng: 77.7025 },
+          bellandur: { name: 'Bellandur Lake Gate', x: 335, y: 395, lat: 12.9335, lng: 77.6752 },
+          ecospace: { name: 'RMZ Ecospace', x: 590, y: 475, lat: 12.9278, lng: 77.6852 },
+          prestige: { name: 'Prestige Tech Park', x: 740, y: 488, lat: 12.9369, lng: 77.6998 },
+          iblu: { name: 'Iblur Junction', x: 310, y: 605, lat: 12.9194, lng: 77.6652 },
+        };
+
+        // ------------------------------------------------------------------
+        // Application State
+        // ------------------------------------------------------------------
+        const state = {
+          hazards: INITIAL_HAZARDS.map((h) => ({ ...h })),
+          activeView: 'map', // 'map' | 'analytics'
+          mapEngine: 'grid', // 'grid' | 'satellite' | 'google'
+          googleMap: null,
+          googleMarkers: [],
+          googlePolylines: [],
+          googleHeatCircles: [],
+          googleDraftMarker: null,
+          googleMapsLoaded: false,
+          activeFilter: 'all', // 'all' | 'critical' | 'unlit' | 'verified' | 'resolved'
+          legendSeverityFilter: null, // null | 'critical' | 'medium' | 'low' | 'resolved'
+          searchQuery: '',
+          sortMode: 'recent', // 'recent' | 'severity'
+          selectedHazardId: 'HZ-1041',
+          clusterMode: false,
+          heatmapMode: false,
+          zoom: 1,
+          routeFrom: 'marathahalli',
+          routeTo: 'iblu',
+          selectedRouteType: 'safe', // 'fastest' | 'safe' | 'protected'
+          isPickingOnMap: false,
+          reportStep: 1,
+          draft: {
+            category: 'pothole',
+            severity: 'critical',
+            lat: 12.9445,
+            lng: 77.6975,
+            x: 520,
+            y: 280,
+            hasPinnedDraft: false,
+            title: '',
+            location: '',
+            description: '',
+            image: './src/assets/images/hazard_pothole_orr_1796640466722.jpg',
+            customPhotoName: '',
+          },
+        };
+
+        // ------------------------------------------------------------------
+        // DOM References
+        // ------------------------------------------------------------------
+        const els = {
+          tabMapBtn: document.getElementById('tabMapBtn'),
+          tabAnalyticsBtn: document.getElementById('tabAnalyticsBtn'),
+          brandResetBtn: document.getElementById('brandResetBtn'),
+          corridorToolbar: document.getElementById('corridorToolbar'),
+          mapView: document.getElementById('mapView'),
+          analyticsView: document.getElementById('analyticsView'),
+          filterBar: document.getElementById('filterBar'),
+          feedSearchInput: document.getElementById('feedSearchInput'),
+          sortFeedBtn: document.getElementById('sortFeedBtn'),
+          sortFeedLabel: document.getElementById('sortFeedLabel'),
+          feedCountLabel: document.getElementById('feedCountLabel'),
+          hazardFeedList: document.getElementById('hazardFeedList'),
+          svgMapWrapper: document.getElementById('svgMapWrapper'),
+          vectorBaseLayer: document.getElementById('vectorBaseLayer'),
+          satelliteBaseLayer: document.getElementById('satelliteBaseLayer'),
+          landmarkCardsLayer: document.getElementById('landmarkCardsLayer'),
+          secondaryRoadBorders: document.getElementById('secondaryRoadBorders'),
+          secondaryRoadFills: document.getElementById('secondaryRoadFills'),
+          serviceRdFillW: document.getElementById('serviceRdFillW'),
+          serviceRdFillE: document.getElementById('serviceRdFillE'),
+          halRdFill: document.getElementById('halRdFill'),
+          orrMainFill: document.getElementById('orrMainFill'),
+          sarjapurFill: document.getElementById('sarjapurFill'),
+          junctionNodesLayer: document.getElementById('junctionNodesLayer'),
+          roadStreetLabels: document.getElementById('roadStreetLabels'),
+          googleMapContainer: document.getElementById('googleMapContainer'),
+          googleMapNotice: document.getElementById('googleMapNotice'),
+          googleMapNoticeText: document.getElementById('googleMapNoticeText'),
+          dismissGoogleNoticeBtn: document.getElementById('dismissGoogleNoticeBtn'),
+          modeGridBtn: document.getElementById('modeGridBtn'),
+          modeSatelliteBtn: document.getElementById('modeSatelliteBtn'),
+          modeGoogleBtn: document.getElementById('modeGoogleBtn'),
+          mapLegendBar: document.getElementById('mapLegendBar'),
+          gridZoomControls: document.getElementById('gridZoomControls'),
+          corridorSvg: document.getElementById('corridorSvg'),
+          mapTransformGroup: document.getElementById('mapTransformGroup'),
+          heatmapLayer: document.getElementById('heatmapLayer'),
+          routePathsLayer: document.getElementById('routePathsLayer'),
+          pinsLayer: document.getElementById('pinsLayer'),
+          hazardDetailCard: document.getElementById('hazardDetailCard'),
+          toggleClusterBtn: document.getElementById('toggleClusterBtn'),
+          toggleHeatmapBtn: document.getElementById('toggleHeatmapBtn'),
+          zoomInBtn: document.getElementById('zoomInBtn'),
+          zoomOutBtn: document.getElementById('zoomOutBtn'),
+          resetZoomBtn: document.getElementById('resetZoomBtn'),
+          routeFrom: document.getElementById('routeFrom'),
+          routeTo: document.getElementById('routeTo'),
+          swapRouteBtn: document.getElementById('swapRouteBtn'),
+          routeComparisonCards: document.getElementById('routeComparisonCards'),
+          toggleRoutePanelBtn: document.getElementById('toggleRoutePanelBtn'),
+          routePanelBody: document.getElementById('routePanelBody'),
+          openReportModalBtn: document.getElementById('openReportModalBtn'),
+          reportModalBackdrop: document.getElementById('reportModalBackdrop'),
+          closeReportModalBtn: document.getElementById('closeReportModalBtn'),
+          reportStepSubtitle: document.getElementById('reportStepSubtitle'),
+          stepBar1: document.getElementById('stepBar1'),
+          stepBar2: document.getElementById('stepBar2'),
+          stepBar3: document.getElementById('stepBar3'),
+          reportStep1: document.getElementById('reportStep1'),
+          reportStep2: document.getElementById('reportStep2'),
+          reportStep3: document.getElementById('reportStep3'),
+          categoryOptionsGrid: document.getElementById('categoryOptionsGrid'),
+          severityOptionsGrid: document.getElementById('severityOptionsGrid'),
+          pinLocationBtn: document.getElementById('pinLocationBtn'),
+          pinLocationBtnLabel: document.getElementById('pinLocationBtnLabel'),
+          geolocationStatusText: document.getElementById('geolocationStatusText'),
+          autoDetectGpsBtn: document.getElementById('autoDetectGpsBtn'),
+          pickOnMapBtn: document.getElementById('pickOnMapBtn'),
+          mapPickBanner: document.getElementById('mapPickBanner'),
+          cancelMapPickBtn: document.getElementById('cancelMapPickBtn'),
+          formLatDisplay: document.getElementById('formLatDisplay'),
+          formLngDisplay: document.getElementById('formLngDisplay'),
+          formTitleInput: document.getElementById('formTitleInput'),
+          formLocationInput: document.getElementById('formLocationInput'),
+          formDescInput: document.getElementById('formDescInput'),
+          formPhotoInput: document.getElementById('formPhotoInput'),
+          formPhotoPreview: document.getElementById('formPhotoPreview'),
+          formPhotoCaption: document.getElementById('formPhotoCaption'),
+          reviewMetaLine: document.getElementById('reviewMetaLine'),
+          reviewTitle: document.getElementById('reviewTitle'),
+          reviewLocation: document.getElementById('reviewLocation'),
+          reviewGps: document.getElementById('reviewGps'),
+          reviewDesc: document.getElementById('reviewDesc'),
+          reviewPhoto: document.getElementById('reviewPhoto'),
+          reportBackBtn: document.getElementById('reportBackBtn'),
+          reportNextBtn: document.getElementById('reportNextBtn'),
+          analyticsKpiGrid: document.getElementById('analyticsKpiGrid'),
+          categoryChartContainer: document.getElementById('categoryChartContainer'),
+          wardChartContainer: document.getElementById('wardChartContainer'),
+          pipelineContainer: document.getElementById('pipelineContainer'),
+          exportCivicReportBtn: document.getElementById('exportCivicReportBtn'),
+          exportModalBackdrop: document.getElementById('exportModalBackdrop'),
+          closeExportModalBtn: document.getElementById('closeExportModalBtn'),
+          exportBriefPreview: document.getElementById('exportBriefPreview'),
+          copyBriefBtn: document.getElementById('copyBriefBtn'),
+          downloadCsvBtn: document.getElementById('downloadCsvBtn'),
+          downloadTxtBtn: document.getElementById('downloadTxtBtn'),
+          toastContainer: document.getElementById('toastContainer'),
+        };
+
+        // ------------------------------------------------------------------
+        // Helpers
+        // ------------------------------------------------------------------
+        function escapeHtml(str) {
+          return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+        }
+
+        function refreshIcons() {
+          if (window.lucide && typeof window.lucide.createIcons === 'function') {
+            window.lucide.createIcons();
+          }
+        }
+
+        function showToast(message, tone = 'info') {
+          const toast = document.createElement('div');
+          const toneClasses =
+            tone === 'success'
+              ? 'bg-[#0F172A] text-white border border-emerald-500/40'
+              : tone === 'warning'
+              ? 'bg-[#0F172A] text-white border border-amber-500/40'
+              : 'bg-[#0F172A] text-white border border-slate-700';
+
+          const iconName =
+            tone === 'success' ? 'check-circle-2' : tone === 'warning' ? 'alert-triangle' : 'info';
+          const iconColor =
+            tone === 'success' ? 'text-[#10B981]' : tone === 'warning' ? 'text-[#F59E0B]' : 'text-[#60A5FA]';
+
+          toast.className = `pointer-events-auto flex items-start gap-2.5 px-4 py-3 rounded-lg shadow-lg text-xs font-medium ${toneClasses} transition-all duration-200`;
+          toast.innerHTML = `
+            <i data-lucide="${iconName}" class="w-4 h-4 ${iconColor} shrink-0 mt-0.5"></i>
+            <span class="leading-snug">${escapeHtml(message)}</span>
+          `;
+          els.toastContainer.appendChild(toast);
+          refreshIcons();
+
+          setTimeout(() => {
+            toast.style.opacity = '0';
+            toast.style.transform = 'translateY(6px)';
+            setTimeout(() => toast.remove(), 200);
+          }, 3400);
+        }
+
+        function getFilteredHazards() {
+          const query = state.searchQuery.trim().toLowerCase();
+          const filtered = state.hazards.filter((h) => {
+            if (state.activeFilter === 'critical' && h.severity !== 'critical') return false;
+            if (state.activeFilter === 'unlit' && h.category !== 'streetlight') return false;
+            if (state.activeFilter === 'verified' && h.status !== 'verified' && h.status !== 'forwarded') return false;
+            if (state.activeFilter === 'resolved' && h.status !== 'resolved') return false;
+
+            if (state.legendSeverityFilter) {
+              if (state.legendSeverityFilter === 'resolved') {
+                if (h.status !== 'resolved') return false;
+              } else if (h.severity !== state.legendSeverityFilter || h.status === 'resolved') {
+                return false;
+              }
+            }
+
+            if (query) {
+              const catLabel = CATEGORIES[h.category]?.label.toLowerCase() || '';
+              const hay = `${h.title} ${h.location} ${h.ward} ${catLabel}`.toLowerCase();
+              if (!hay.includes(query)) return false;
+            }
+            return true;
+          });
+
+          if (state.sortMode === 'severity') {
+            filtered.sort((a, b) => b.severityScore - a.severityScore);
+          } else {
+            filtered.sort((a, b) => b.createdOrder - a.createdOrder);
+          }
+          return filtered;
+        }
+
+        function getPinColor(hazard) {
+          if (hazard.status === 'resolved') return '#10B981';
+          return SEVERITY_META[hazard.severity]?.color || '#2563EB';
+        }
+
+        function svgToLatLng(x, y) {
+          const lat = 12.964 - (y / 680) * 0.048;
+          const lng = 77.658 + (x / 1000) * 0.068;
+          return {
+            lat: Number(lat.toFixed(4)),
+            lng: Number(lng.toFixed(4)),
+          };
+        }
+
+        function latLngToSvg(lat, lng) {
+          const x = Math.round(((lng - 77.658) / 0.068) * 1000);
+          const y = Math.round(((12.964 - lat) / 0.048) * 680);
+          return {
+            x: Math.max(48, Math.min(952, x)),
+            y: Math.max(48, Math.min(632, y)),
+          };
+        }
+
+        // ------------------------------------------------------------------
+        // Google Maps Platform JS API Loader & Sync (with Resilient Fallback)
+        // ------------------------------------------------------------------
+        function loadGoogleMapsBootstrap(apiKey) {
+          if (window.google?.maps?.importLibrary) return Promise.resolve();
+          return new Promise((resolve, reject) => {
+            ((g) => {
+              var h,
+                a,
+                k,
+                p = 'The Google Maps JavaScript API',
+                c = 'google',
+                l = 'importLibrary',
+                q = '__ib__',
+                m = document,
+                b = window;
+              b = b[c] || (b[c] = {});
+              var d = b.maps || (b.maps = {}),
+                r = new Set(),
+                e = new URLSearchParams(),
+                u = () =>
+                  h ||
+                  (h = new Promise(async (f, n) => {
+                    a = m.createElement('script');
+                    e.set('libraries', [...r] + '');
+                    for (k in g) e.set(k.replace(/[A-Z]/g, (t) => '_' + t[0].toLowerCase()), g[k]);
+                    e.set('callback', c + '.maps.' + q);
+                    a.src = `https://maps.${c}apis.com/maps/api/js?` + e;
+                    d[q] = f;
+                    a.onerror = () => (h = n(Error(p + ' could not load.')));
+                    a.nonce = m.querySelector('script[nonce]')?.nonce || '';
+                    m.head.append(a);
+                  }));
+              d[l]
+                ? resolve()
+                : (d[l] = (f, ...n) => r.add(f) && u().then(() => d[l](f, ...n)));
+            })({
+              key: apiKey,
+              v: 'weekly',
+              language: 'en',
+              region: 'IN',
+            });
+            window.google.maps
+              .importLibrary('maps')
+              .then(resolve)
+              .catch(reject);
+          });
+        }
+
+        async function initGoogleMapIfPossible() {
+          if (!GOOGLE_MAPS_API_KEY) {
+            els.googleMapNoticeText.textContent =
+              'Google Maps API key not configured yet. Set a key in Google Maps Settings or continue using Corridor Grid.';
+            els.googleMapNotice.classList.remove('hidden');
+            return false;
+          }
+          if (state.googleMap) return true;
+
+          try {
+            await loadGoogleMapsBootstrap(GOOGLE_MAPS_API_KEY);
+            const { Map } = await window.google.maps.importLibrary('maps');
+            await window.google.maps.importLibrary('marker');
+
+            state.googleMap = new Map(els.googleMapContainer, {
+              center: { lat: 12.9415, lng: 77.6925 },
+              zoom: 14,
+              mapId: 'DEMO_MAP_ID',
+              gestureHandling: 'greedy',
+              mapTypeControl: false,
+              streetViewControl: false,
+              internalUsageAttributionIds: ['gmp_mcp_codeassist_v1_aistudio'],
+            });
+
+            state.googleMap.addListener('click', (event) => {
+              if (!state.isPickingOnMap || !event.latLng) return;
+              const lat = Number(event.latLng.lat().toFixed(4));
+              const lng = Number(event.latLng.lng().toFixed(4));
+              const svgPt = latLngToSvg(lat, lng);
+
+              state.draft.lat = lat;
+              state.draft.lng = lng;
+              state.draft.x = svgPt.x;
+              state.draft.y = svgPt.y;
+              state.draft.hasPinnedDraft = true;
+              if (!state.draft.location.trim()) {
+                els.formLocationInput.value = inferStreetFromCoords(svgPt.x, svgPt.y);
+                state.draft.location = els.formLocationInput.value;
+              }
+              exitMapPickMode();
+              openReportModal(2);
+              showToast(`Pinned location on Google Map: ${lat.toFixed(4)}° N, ${lng.toFixed(4)}° E`, 'info');
+            });
+
+            state.googleMapsLoaded = true;
+            syncGoogleMapOverlays();
+            return true;
+          } catch (err) {
+            console.error('Google Maps init failed:', err);
+            els.googleMapNoticeText.textContent =
+              'Unable to load Google Map. Please check your network or API key settings.';
+            els.googleMapNotice.classList.remove('hidden');
+            return false;
+          }
+        }
+
+        async function syncGoogleMapOverlays() {
+          if (!state.googleMap || !window.google?.maps) return;
+          const { AdvancedMarkerElement } = await window.google.maps.importLibrary('marker');
+          const { Polyline, Circle } = await window.google.maps.importLibrary('maps');
+
+          // Clear existing markers, polylines, heat circles
+          state.googleMarkers.forEach((m) => (m.map = null));
+          state.googleMarkers = [];
+          state.googlePolylines.forEach((p) => p.setMap(null));
+          state.googlePolylines = [];
+          state.googleHeatCircles.forEach((c) => c.setMap(null));
+          state.googleHeatCircles = [];
+
+          const hazards = getFilteredHazards();
+          hazards.forEach((h) => {
+            const color = getPinColor(h);
+            const isSelected = h.id === state.selectedHazardId;
+            const pinEl = document.createElement('div');
+            pinEl.className = 'cursor-pointer flex items-center justify-center rounded-full border-2 border-white shadow-md';
+            pinEl.style.width = isSelected ? '30px' : '24px';
+            pinEl.style.height = isSelected ? '30px' : '24px';
+            pinEl.style.backgroundColor = color;
+            pinEl.title = h.title;
+            pinEl.innerHTML = `<span style="width:8px;height:8px;border-radius:9999px;background:#fff;display:block;"></span>`;
+
+            const marker = new AdvancedMarkerElement({
+              map: state.googleMap,
+              position: { lat: h.lat, lng: h.lng },
+              title: h.title,
+              gmpClickable: true,
+            });
+            marker.append(pinEl);
+            pinEl.addEventListener('click', (e) => {
+              e.stopPropagation();
+              if (state.isPickingOnMap) return;
+              state.selectedHazardId = h.id;
+              renderMapPins();
+              renderDetailCard();
+              renderFeed();
+              syncGoogleMapOverlays();
+            });
+            state.googleMarkers.push(marker);
+
+            if (state.heatmapMode && h.status !== 'resolved') {
+              const circle = new Circle({
+                map: state.googleMap,
+                center: { lat: h.lat, lng: h.lng },
+                radius: h.severity === 'critical' ? 320 : 200,
+                strokeColor: color,
+                strokeOpacity: 0.35,
+                strokeWeight: 1,
+                fillColor: color,
+                fillOpacity: 0.22,
+              });
+              state.googleHeatCircles.push(circle);
+            }
+          });
+
+          // Draft Geolocation / Pinned marker
+          if (state.googleDraftMarker) {
+            state.googleDraftMarker.map = null;
+            state.googleDraftMarker = null;
+          }
+          if (state.draft.hasPinnedDraft) {
+            const draftEl = document.createElement('div');
+            draftEl.style.cssText =
+              'width:20px;height:20px;border-radius:9999px;background:#2563EB;border:3px solid #fff;box-shadow:0 2px 8px rgba(15,23,42,0.45);';
+            state.googleDraftMarker = new AdvancedMarkerElement({
+              map: state.googleMap,
+              position: { lat: state.draft.lat, lng: state.draft.lng },
+              title: 'Draft Hazard Pin',
+            });
+            state.googleDraftMarker.append(draftEl);
+          }
+
+          // Route Polylines (Fastest, SafeRoute, Protected Pedestrian/Cycle)
+          const routes = computeRoutes();
+          const fastLine = new Polyline({
+            map: state.googleMap,
+            path: routes.fastest.latLngPath,
+            strokeColor: '#DC2626',
+            strokeOpacity: state.selectedRouteType === 'fastest' ? 0.92 : 0.4,
+            strokeWeight: state.selectedRouteType === 'fastest' ? 5 : 3,
+          });
+          const safeLine = new Polyline({
+            map: state.googleMap,
+            path: routes.safe.latLngPath,
+            strokeColor: '#10B981',
+            strokeOpacity: state.selectedRouteType === 'safe' ? 0.96 : 0.45,
+            strokeWeight: state.selectedRouteType === 'safe' ? 6 : 3.5,
+          });
+          const protectedLine = new Polyline({
+            map: state.googleMap,
+            path: routes.protected.latLngPath,
+            strokeColor: '#2563EB',
+            strokeOpacity: state.selectedRouteType === 'protected' ? 0.94 : 0.4,
+            strokeWeight: state.selectedRouteType === 'protected' ? 5.5 : 3,
+          });
+          state.googlePolylines.push(fastLine, safeLine, protectedLine);
+        }
+
+        async function setMapEngine(engine) {
+          if (engine === 'google') {
+            const ready = await initGoogleMapIfPossible();
+            if (!ready) {
+              state.mapEngine = state.mapEngine === 'satellite' ? 'satellite' : 'grid';
+              syncMapEngineUI();
+              return;
+            }
+            state.mapEngine = 'google';
+            state.googleMap.setMapTypeId('roadmap');
+          } else if (engine === 'satellite') {
+            if (state.mapEngine === 'google' && state.googleMap) {
+              state.googleMap.setMapTypeId('hybrid');
+              state.mapEngine = 'satellite';
+            } else {
+              state.mapEngine = 'satellite';
+              els.googleMapNotice.classList.add('hidden');
+            }
+          } else {
+            state.mapEngine = 'grid';
+            els.googleMapNotice.classList.add('hidden');
+            if (state.googleMap) state.googleMap.setMapTypeId('roadmap');
+          }
+          syncMapEngineUI();
+        }
+
+        function syncMapEngineUI() {
+          const isGoogleLive = state.mapEngine === 'google' || (state.mapEngine === 'satellite' && state.googleMapsLoaded && !els.googleMapContainer.classList.contains('hidden'));
+          const showGoogleCanvas = state.mapEngine === 'google';
+          const isSat = state.mapEngine === 'satellite';
+
+          // If Google Map was already loaded and user clicks Satellite, render hybrid imagery directly on Google Map too
+          const useGoogleHybrid = isSat && state.googleMapsLoaded && state.googleMap && GOOGLE_MAPS_API_KEY;
+          const displayGoogle = showGoogleCanvas || useGoogleHybrid;
+
+          els.svgMapWrapper.classList.toggle('hidden', Boolean(displayGoogle));
+          els.googleMapContainer.classList.toggle('hidden', !displayGoogle);
+
+          // Switch SVG vector vs aerial satellite terrain & road contrast
+          els.vectorBaseLayer.classList.toggle('hidden', isSat);
+          els.satelliteBaseLayer.classList.toggle('hidden', !isSat);
+          els.secondaryRoadBorders.setAttribute('stroke', isSat ? '#0F172A' : '#CBD5E1');
+          els.secondaryRoadFills.setAttribute('stroke', isSat ? '#475569' : '#FFFFFF');
+          els.serviceRdFillW.setAttribute('stroke', isSat ? '#334155' : '#F8FAFC');
+          els.serviceRdFillE.setAttribute('stroke', isSat ? '#334155' : '#F8FAFC');
+          els.halRdFill.setAttribute('stroke', isSat ? '#475569' : '#E2E8F0');
+          els.orrMainFill.setAttribute('stroke', isSat ? '#334155' : '#FFFFFF');
+          els.sarjapurFill.setAttribute('stroke', isSat ? '#334155' : '#FFFFFF');
+
+          els.roadStreetLabels.querySelectorAll('text').forEach((t) => {
+            t.setAttribute('fill', isSat ? '#E2E8F0' : '#475569');
+          });
+          els.junctionNodesLayer.querySelectorAll('text').forEach((t) => {
+            t.setAttribute('fill', isSat ? '#F8FAFC' : '#0F172A');
+          });
+          els.junctionNodesLayer.querySelectorAll('circle').forEach((c) => {
+            c.setAttribute('fill', isSat ? '#0F172A' : '#FFFFFF');
+            c.setAttribute('stroke', isSat ? '#E2E8F0' : '#334155');
+          });
+
+          const btnBase = 'inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[34px] rounded-md text-xs transition-colors whitespace-nowrap shrink-0';
+          els.modeGridBtn.className = `${btnBase} ${state.mapEngine === 'grid' ? 'font-semibold bg-slate-900 text-white' : 'font-medium text-slate-700 hover:bg-slate-100'}`;
+          els.modeSatelliteBtn.className = `${btnBase} ${state.mapEngine === 'satellite' ? 'font-semibold bg-emerald-700 text-white' : 'font-medium text-slate-700 hover:bg-slate-100'}`;
+          els.modeGoogleBtn.className = `${btnBase} ${state.mapEngine === 'google' ? 'font-semibold bg-[#2563EB] text-white' : 'font-medium text-slate-700 hover:bg-slate-100'}`;
+        }
+
+        function inferStreetFromCoords(x, y) {
+          if (y < 155 && x < 550) return 'HAL Old Airport Rd / Marathahalli Bridge';
+          if (y < 155 && x >= 550) return 'Varthur Main Rd, near Kundalahalli Gate';
+          if (Math.abs(x - 520) < 60 && y >= 155 && y < 390) return 'Outer Ring Road / Service Rd, Kadubeesanahalli';
+          if (Math.abs(x - 520) < 75 && y >= 390) return 'ORR Ecospace Flyover Corridor, Bellandur';
+          if (x < 390 && y >= 360 && y < 560) return 'Bellandur Lake Road Stretch';
+          if (y >= 550) return 'Sarjapur Main Rd / Iblur Junction';
+          if (x >= 575 && y < 320) return 'Munnekollal / Spice Garden Cross Rd';
+          return 'RMZ Ecospace / Prestige Tech Park Inner Loop';
+        }
+
+        function inferWardFromCoords(x, y) {
+          if (y < 290) return 'Marathahalli (Ward 85)';
+          if (y >= 550 && x < 420) return 'HSR Sector 2 (Ward 174)';
+          return 'Bellandur (Ward 150)';
+        }
+
+        // ------------------------------------------------------------------
+        // View & Filter Controls
+        // ------------------------------------------------------------------
+        function setActiveView(view) {
+          state.activeView = view;
+          const isMap = view === 'map';
+
+          els.mapView.classList.toggle('hidden', !isMap);
+          els.corridorToolbar.classList.toggle('hidden', !isMap);
+          els.analyticsView.classList.toggle('hidden', isMap);
+
+          els.tabMapBtn.classList.toggle('border-[#2563EB]', isMap);
+          els.tabMapBtn.classList.toggle('text-white', isMap);
+          els.tabMapBtn.classList.toggle('border-transparent', !isMap);
+          els.tabMapBtn.classList.toggle('text-slate-300', !isMap);
+
+          els.tabAnalyticsBtn.classList.toggle('border-[#2563EB]', !isMap);
+          els.tabAnalyticsBtn.classList.toggle('text-white', !isMap);
+          els.tabAnalyticsBtn.classList.toggle('border-transparent', isMap);
+          els.tabAnalyticsBtn.classList.toggle('text-slate-300', isMap);
+
+          if (!isMap) {
+            renderAnalytics();
+          }
+          refreshIcons();
+        }
+
+        function setFilter(filter) {
+          state.activeFilter = filter;
+          state.legendSeverityFilter = null;
+          syncLegendButtons();
+          const buttons = els.filterBar.querySelectorAll('.filter-btn');
+          buttons.forEach((btn) => {
+            const active = btn.dataset.filter === filter;
+            btn.className = active
+              ? 'filter-btn px-3 py-1.5 min-h-[34px] text-xs font-medium rounded-md bg-slate-900 text-white transition-colors whitespace-nowrap shrink-0'
+              : 'filter-btn px-3 py-1.5 min-h-[34px] text-xs font-medium rounded-md bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors whitespace-nowrap shrink-0';
+          });
+          renderMapPins();
+          renderFeed();
+          renderDetailCard();
+        }
+
+        function syncLegendButtons() {
+          els.mapLegendBar?.querySelectorAll('.legend-filter-btn').forEach((btn) => {
+            const active = state.legendSeverityFilter === btn.dataset.legendSeverity;
+            btn.className = active
+              ? 'legend-filter-btn inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-slate-900 text-white font-semibold transition-colors whitespace-nowrap'
+              : 'legend-filter-btn inline-flex items-center gap-1.5 px-2 py-1 rounded-md hover:bg-slate-100 text-slate-700 font-medium transition-colors whitespace-nowrap';
+          });
+        }
+
+        // ------------------------------------------------------------------
+        // Interactive Map Rendering (Pins, Clusters, Heatmap, Safe Routes)
+        // ------------------------------------------------------------------
+        function applyZoomTransform() {
+          const cx = 500;
+          const cy = 340;
+          const s = state.zoom;
+          const tx = cx * (1 - s);
+          const ty = cy * (1 - s);
+          els.mapTransformGroup.setAttribute('transform', `translate(${tx}, ${ty}) scale(${s})`);
+        }
+
+        function renderHeatmap() {
+          if (!state.heatmapMode) {
+            els.heatmapLayer.classList.add('hidden');
+            els.heatmapLayer.innerHTML = '';
+            return;
+          }
+          els.heatmapLayer.classList.remove('hidden');
+          const activeHazards = getFilteredHazards().filter((h) => h.status !== 'resolved');
+          els.heatmapLayer.innerHTML = activeHazards
+            .map((h) => {
+              const r = h.severity === 'critical' ? 95 : 65;
+              const grad = h.severity === 'critical' ? 'url(#heatCritical)' : 'url(#heatMedium)';
+              return `<circle cx="${h.x}" cy="${h.y}" r="${r}" fill="${grad}" />`;
+            })
+            .join('');
+        }
+
+        function getCategorySvgGlyph(categoryId) {
+          switch (categoryId) {
+            case 'pothole':
+              return '<path d="M-5 3 L0 -5 L5 3 Z" fill="none" stroke="#FFFFFF" stroke-width="1.6" stroke-linejoin="round"/><line x1="0" y1="-2" x2="0" y2="0.5" stroke="#FFFFFF" stroke-width="1.6"/>';
+            case 'streetlight':
+              return '<circle cx="0" cy="-1.5" r="3" fill="none" stroke="#FFFFFF" stroke-width="1.5"/><line x1="-2" y1="3.5" x2="2" y2="3.5" stroke="#FFFFFF" stroke-width="1.5"/><line x1="-4.5" y1="-4.5" x2="4.5" y2="4.5" stroke="#FFFFFF" stroke-width="1.4"/>';
+            case 'waterlogging':
+              return '<path d="M-4.5 1.5 Q-2 -1.5 0 1.5 T4.5 1.5" fill="none" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round"/><path d="M0 -5 L2.5 -1.5 A2.5 2.5 0 1 1 -2.5 -1.5 Z" fill="#FFFFFF"/>';
+            case 'speedbreaker':
+              return '<path d="M-5.5 2.5 Q0 -4 5.5 2.5" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round"/><line x1="-5.5" y1="4.5" x2="5.5" y2="4.5" stroke="#FFFFFF" stroke-width="1.2"/>';
+            case 'footpath':
+            default:
+              return '<rect x="-4.5" y="-4" width="9" height="8" rx="1.5" fill="none" stroke="#FFFFFF" stroke-width="1.5"/><line x1="-2" y1="-4" x2="-2" y2="4" stroke="#FFFFFF" stroke-width="1.3"/>';
+          }
+        }
+
+        function renderMapPins() {
+          const hazards = getFilteredHazards();
+          renderHeatmap();
+
+          if (state.clusterMode) {
+            // Spatial grid clustering (170x170 units)
+            const buckets = new Map();
+            hazards.forEach((h) => {
+              const gx = Math.floor(h.x / 170);
+              const gy = Math.floor(h.y / 170);
+              const key = `${gx}_${gy}`;
+              if (!buckets.has(key)) buckets.set(key, []);
+              buckets.get(key).push(h);
+            });
+
+            let html = '';
+            buckets.forEach((items) => {
+              if (items.length === 1) {
+                html += buildSinglePinSvg(items[0]);
+              } else {
+                const avgX = items.reduce((sum, i) => sum + i.x, 0) / items.length;
+                const avgY = items.reduce((sum, i) => sum + i.y, 0) / items.length;
+                const hasCritical = items.some((i) => i.severity === 'critical' && i.status !== 'resolved');
+                const fill = hasCritical ? '#DC2626' : '#0F172A';
+                html += `
+                  <g class="cursor-pointer cluster-pin" data-first-id="${items[0].id}" transform="translate(${avgX}, ${avgY})" role="button" aria-label="Cluster of ${items.length} hazards">
+                    <g class="pin-marker">
+                      <circle cx="0" cy="0" r="24" fill="transparent" />
+                      <circle cx="0" cy="0" r="22" fill="${fill}" fill-opacity="0.18" />
+                      <circle cx="0" cy="0" r="15" fill="${fill}" stroke="#FFFFFF" stroke-width="2.5" />
+                      <text x="0" y="4.5" text-anchor="middle" fill="#FFFFFF" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700">${items.length}</text>
+                    </g>
+                  </g>
+                `;
+              }
+            });
+            els.pinsLayer.innerHTML = html;
+
+            els.pinsLayer.querySelectorAll('.cluster-pin').forEach((node) => {
+              node.addEventListener('click', (e) => {
+                e.stopPropagation();
+                state.clusterMode = false;
+                syncMapToolbarButtons();
+                state.selectedHazardId = node.dataset.firstId;
+                state.zoom = Math.min(1.35, state.zoom + 0.2);
+                applyZoomTransform();
+                renderMapPins();
+                renderDetailCard();
+                renderFeed();
+              });
+            });
+          } else {
+            let pinsHtml = hazards.map(buildSinglePinSvg).join('');
+            if (state.draft.hasPinnedDraft) {
+              pinsHtml += `
+                <g transform="translate(${state.draft.x}, ${state.draft.y})" aria-label="Pinned Location">
+                  <circle cx="0" cy="0" r="18" fill="#2563EB" fill-opacity="0.22" stroke="#2563EB" stroke-width="2" />
+                  <circle cx="0" cy="0" r="8" fill="#2563EB" stroke="#FFFFFF" stroke-width="2.5" />
+                </g>
+              `;
+            }
+            els.pinsLayer.innerHTML = pinsHtml;
+          }
+
+          els.pinsLayer.querySelectorAll('.hazard-pin').forEach((node) => {
+            node.addEventListener('click', (e) => {
+              if (state.isPickingOnMap) return;
+              e.stopPropagation();
+              state.selectedHazardId = node.dataset.id;
+              renderMapPins();
+              renderDetailCard();
+              renderFeed();
+              const feedCard = els.hazardFeedList.querySelector(`[data-id="${node.dataset.id}"]`);
+              if (feedCard) feedCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+              if (state.googleMap) {
+                const h = state.hazards.find((item) => item.id === node.dataset.id);
+                if (h) state.googleMap.panTo({ lat: h.lat, lng: h.lng });
+                syncGoogleMapOverlays();
+              }
+            });
+          });
+          if (state.googleMap) syncGoogleMapOverlays();
+        }
+
+        function buildSinglePinSvg(h) {
+          const isSelected = h.id === state.selectedHazardId;
+          const color = getPinColor(h);
+          const ring = isSelected
+            ? `<circle cx="0" cy="0" r="21" fill="${color}" fill-opacity="0.24" stroke="${color}" stroke-width="2.2" />`
+            : '';
+          const glyph = getCategorySvgGlyph(h.category);
+          return `
+            <g class="cursor-pointer hazard-pin" data-id="${h.id}" transform="translate(${h.x}, ${h.y})" role="button" aria-label="${escapeHtml(h.title)}">
+              <g class="pin-marker">
+                <circle cx="0" cy="0" r="20" fill="transparent" />
+                ${ring}
+                <circle cx="0" cy="0" r="13.5" fill="${color}" stroke="#FFFFFF" stroke-width="2.5" />
+                <g>${glyph}</g>
+              </g>
+            </g>
+          `;
+        }
+
+        // ------------------------------------------------------------------
+        // Safe Route Recommender (3 Route Profiles across 10 Bengaluru Nodes)
+        // ------------------------------------------------------------------
+        function computeRoutes() {
+          const fromNode = ROUTE_NODES[state.routeFrom] || ROUTE_NODES.marathahalli;
+          const toNode = ROUTE_NODES[state.routeTo] || ROUTE_NODES.iblu;
+
+          if (state.routeFrom === state.routeTo) {
+            const pt = `${fromNode.x},${fromNode.y} ${fromNode.x + 24},${fromNode.y + 8}`;
+            const ll = [{ lat: fromNode.lat, lng: fromNode.lng }, { lat: fromNode.lat + 0.001, lng: fromNode.lng + 0.001 }];
+            return {
+              fromNode,
+              toNode,
+              fastest: { points: pt, latLngPath: ll, mins: 2, km: '0.3 km', hazardCount: 0, via: fromNode.name, summary: 'Origin and destination are the same stop.' },
+              safe: { points: pt, latLngPath: ll, mins: 2, delta: 0, km: '0.3 km', safetyScore: 99, via: fromNode.name, summary: 'Same location selected — choose another stop to compare routes.' },
+              protected: { points: pt, latLngPath: ll, mins: 4, delta: 2, km: '0.3 km', safetyScore: 99, via: fromNode.name, summary: 'Walkable perimeter path with full sidewalk lighting.' },
+            };
+          }
+
+          const distPx = Math.hypot(toNode.x - fromNode.x, toNode.y - fromNode.y);
+          const baseKm = Math.max(1.2, Number((distPx / 95).toFixed(1)));
+          const fastestMins = Math.max(7, Math.round(distPx / 36));
+          const activeCritical = state.hazards.filter(
+            (h) => h.status !== 'resolved' && (h.severity === 'critical' || h.category === 'streetlight')
+          );
+          const fastestHazardsCount = Math.max(2, Math.min(activeCritical.length, 3 + Math.max(0, state.hazards.length - INITIAL_HAZARDS.length)));
+          const goingNorth = fromNode.y > toNode.y;
+
+          // 1. Fastest Route: Direct ORR Spine
+          const fastestPts = `${fromNode.x},${fromNode.y} 520,${fromNode.y} 520,${toNode.y} ${toNode.x},${toNode.y}`;
+          const fastestLatLng = [
+            { lat: fromNode.lat, lng: fromNode.lng },
+            { lat: 12.9412, lng: 77.6989 },
+            { lat: toNode.lat, lng: toNode.lng },
+          ];
+
+          // 2. SafeRoute Recommended: Lit Commercial East Bypass (Munnekollal / Cessna / Ecospace Loop)
+          const safeMidSvg = ['650,225', '860,225', '860,420', '590,420', '590,590'];
+          const safeMidLl = [
+            { lat: 12.9488, lng: 77.7072 },
+            { lat: 12.9395, lng: 77.7025 },
+            { lat: 12.9278, lng: 77.6852 },
+          ];
+          if (goingNorth) {
+            safeMidSvg.reverse();
+            safeMidLl.reverse();
+          }
+          const safePts = `${fromNode.x},${fromNode.y} ${goingNorth ? `590,${fromNode.y}` : `650,${fromNode.y}`} ${safeMidSvg.join(' ')} ${toNode.x},${toNode.y}`;
+          const safeLatLng = [{ lat: fromNode.lat, lng: fromNode.lng }, ...safeMidLl, { lat: toNode.lat, lng: toNode.lng }];
+
+          // 3. Protected Bike & Pedestrian Route: School Zone & Green Glen Lit Sidewalk Corridor
+          const protMidSvg = ['410,335', '595,335', '595,555', '485,595'];
+          const protMidLl = [
+            { lat: 12.9445, lng: 77.6845 },
+            { lat: 12.9335, lng: 77.6915 },
+          ];
+          if (goingNorth) {
+            protMidSvg.reverse();
+            protMidLl.reverse();
+          }
+          const protectedPts = `${fromNode.x},${fromNode.y} ${goingNorth ? `485,${fromNode.y}` : `410,${fromNode.y}`} ${protMidSvg.join(' ')} ${toNode.x},${toNode.y}`;
+          const protectedLatLng = [{ lat: fromNode.lat, lng: fromNode.lng }, ...protMidLl, { lat: toNode.lat, lng: toNode.lng }];
+
+          return {
+            fromNode,
+            toNode,
+            fastest: {
+              points: fastestPts,
+              latLngPath: fastestLatLng,
+              mins: fastestMins,
+              km: `${baseKm} km`,
+              hazardCount: fastestHazardsCount,
+              via: 'ORR Main Spine & Service Rd',
+              summary: `Passes ${fastestHazardsCount} active craters & dark zones`,
+            },
+            safe: {
+              points: safePts,
+              latLngPath: safeLatLng,
+              mins: fastestMins + 2,
+              delta: 2,
+              km: `${(baseKm + 0.6).toFixed(1)} km`,
+              safetyScore: 95,
+              via: 'Munnekollal Cross · Cessna Lit Loop',
+              summary: 'Avoids dark zones & deep ORR potholes · 98% LED lit',
+            },
+            protected: {
+              points: protectedPts,
+              latLngPath: protectedLatLng,
+              mins: fastestMins + 4,
+              delta: 4,
+              km: `${(baseKm + 0.9).toFixed(1)} km`,
+              safetyScore: 91,
+              via: 'Green Glen Ave · School Safety Zone',
+              summary: 'Low-speed calm streets & wide pedestrian walkways',
+            },
+          };
+        }
+
+        function renderRoutes() {
+          const routes = computeRoutes();
+          const fastActive = state.selectedRouteType === 'fastest';
+          const safeActive = state.selectedRouteType === 'safe';
+          const protActive = state.selectedRouteType === 'protected';
+
+          els.routePathsLayer.innerHTML = `
+            <polyline
+              points="${routes.fastest.points}"
+              fill="none"
+              stroke="#DC2626"
+              stroke-width="${fastActive ? 5.5 : 3}"
+              stroke-opacity="${fastActive ? 0.95 : 0.35}"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-dasharray="9 6"
+            />
+            <polyline
+              points="${routes.protected.points}"
+              fill="none"
+              stroke="#2563EB"
+              stroke-width="${protActive ? 5.5 : 3}"
+              stroke-opacity="${protActive ? 0.94 : 0.35}"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="${protActive ? 'route-animate' : ''}"
+            />
+            <polyline
+              points="${routes.safe.points}"
+              fill="none"
+              stroke="#10B981"
+              stroke-width="${safeActive ? 6 : 3.5}"
+              stroke-opacity="${safeActive ? 0.96 : 0.4}"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="${safeActive ? 'route-animate' : ''}"
+            />
+            <g transform="translate(${routes.fromNode.x}, ${routes.fromNode.y})">
+              <circle cx="0" cy="0" r="8" fill="#0F172A" stroke="#FFFFFF" stroke-width="2.2" />
+              <text x="0" y="3" text-anchor="middle" fill="#FFFFFF" font-family="JetBrains Mono, monospace" font-size="8.5" font-weight="700">A</text>
+            </g>
+            <g transform="translate(${routes.toNode.x}, ${routes.toNode.y})">
+              <circle cx="0" cy="0" r="8" fill="#059669" stroke="#FFFFFF" stroke-width="2.2" />
+              <text x="0" y="3" text-anchor="middle" fill="#FFFFFF" font-family="JetBrains Mono, monospace" font-size="8.5" font-weight="700">B</text>
+            </g>
+          `;
+
+          els.routeComparisonCards.innerHTML = `
+            <button
+              type="button"
+              data-route="fastest"
+              class="route-select-card w-full text-left p-2 rounded-lg border transition-colors ${
+                fastActive ? 'border-[#DC2626] bg-red-50/70' : 'border-slate-200 bg-white hover:bg-slate-50'
+              }"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <span class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900">
+                  <span class="w-2.5 h-0.5 bg-[#DC2626] inline-block"></span>
+                  Fastest (ORR Direct)
+                </span>
+                <span class="font-mono tabular-nums text-[11px] font-semibold text-[#DC2626]">${routes.fastest.mins} min · ${routes.fastest.km}</span>
+              </div>
+              <p class="text-[11px] text-slate-600 mt-0.5">${escapeHtml(routes.fastest.summary)}</p>
+            </button>
+
+            <button
+              type="button"
+              data-route="safe"
+              class="route-select-card w-full text-left p-2 rounded-lg border transition-colors ${
+                safeActive ? 'border-[#10B981] bg-emerald-50/70' : 'border-slate-200 bg-white hover:bg-slate-50'
+              }"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <span class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900">
+                  <span class="w-2.5 h-1 rounded-full bg-[#10B981] inline-block"></span>
+                  SafeRoute Recommended
+                </span>
+                <span class="font-mono tabular-nums text-[11px] font-semibold text-[#059669]">
+                  ${routes.safe.mins} min (+${routes.safe.delta}m) · ${routes.safe.safetyScore}% Safe
+                </span>
+              </div>
+              <p class="text-[11px] text-slate-600 mt-0.5">${escapeHtml(routes.safe.via)} · ${escapeHtml(routes.safe.summary)}</p>
+            </button>
+
+            <button
+              type="button"
+              data-route="protected"
+              class="route-select-card w-full text-left p-2 rounded-lg border transition-colors ${
+                protActive ? 'border-[#2563EB] bg-blue-50/70' : 'border-slate-200 bg-white hover:bg-slate-50'
+              }"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <span class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900">
+                  <span class="w-2.5 h-1 rounded-full bg-[#2563EB] inline-block"></span>
+                  Cycle &amp; Walk Safe
+                </span>
+                <span class="font-mono tabular-nums text-[11px] font-semibold text-[#2563EB]">
+                  ${routes.protected.mins} min (+${routes.protected.delta}m) · ${routes.protected.safetyScore}% Safe
+                </span>
+              </div>
+              <p class="text-[11px] text-slate-600 mt-0.5">${escapeHtml(routes.protected.via)} · ${escapeHtml(routes.protected.summary)}</p>
+            </button>
+          `;
+
+          els.routeComparisonCards.querySelectorAll('.route-select-card').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              state.selectedRouteType = btn.dataset.route;
+              renderRoutes();
+            });
+          });
+          if (state.googleMap) syncGoogleMapOverlays();
+        }
+
+        // ------------------------------------------------------------------
+        // Selected Hazard Detail Card
+        // ------------------------------------------------------------------
+        function renderDetailCard() {
+          const hazard = state.hazards.find((h) => h.id === state.selectedHazardId);
+          if (!hazard) {
+            els.hazardDetailCard.classList.add('hidden');
+            els.hazardDetailCard.innerHTML = '';
+            return;
+          }
+
+          const cat = CATEGORIES[hazard.category] || CATEGORIES.pothole;
+          const sev = SEVERITY_META[hazard.severity] || SEVERITY_META.medium;
+          const st = STATUS_META[hazard.status] || STATUS_META.reported;
+          const progressPct = Math.min(100, Math.round((hazard.confirmations / VERIFICATION_THRESHOLD) * 100));
+
+          els.hazardDetailCard.classList.remove('hidden');
+          els.hazardDetailCard.innerHTML = `
+            <div class="relative bg-slate-100 h-36 overflow-hidden">
+              <img
+                src="${escapeHtml(hazard.image || cat.defaultImage)}"
+                alt="${escapeHtml(hazard.title)}"
+                referrerpolicy="no-referrer"
+                onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');"
+                class="w-full h-full object-cover"
+              />
+              <div class="hidden w-full h-full flex flex-col items-center justify-center bg-slate-100 text-slate-500 p-4 text-center">
+                <i data-lucide="${cat.icon}" class="w-6 h-6 mb-1.5 text-slate-400"></i>
+                <span class="text-xs font-medium">${escapeHtml(cat.label)}</span>
+              </div>
+              <div class="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-950/20 to-transparent"></div>
+              <button
+                id="closeDetailCardBtn"
+                type="button"
+                aria-label="Close hazard details"
+                class="absolute top-2.5 right-2.5 w-7 h-7 rounded-full bg-slate-900/75 hover:bg-slate-900 text-white flex items-center justify-center transition-colors"
+              >
+                <i data-lucide="x" class="w-4 h-4"></i>
+              </button>
+              <div class="absolute bottom-2.5 left-3 right-3 text-white">
+                <div class="flex items-center gap-1.5 text-[11px] font-medium text-slate-200">
+                  <span>${escapeHtml(cat.shortLabel)}</span>
+                  <span aria-hidden="true">·</span>
+                  <span class="font-mono tabular-nums">${hazard.lat.toFixed(4)}° N, ${hazard.lng.toFixed(4)}° E</span>
+                </div>
+                <h3 class="font-display font-bold text-sm leading-snug mt-0.5 line-clamp-1">${escapeHtml(hazard.title)}</h3>
+              </div>
+            </div>
+
+            <div class="p-3.5 space-y-3">
+              <div class="flex items-center justify-between gap-2 text-xs">
+                <span class="inline-flex items-center gap-1.5 font-semibold ${st.textClass}">
+                  <i data-lucide="${st.icon}" class="w-3.5 h-3.5"></i>
+                  ${escapeHtml(st.label)}
+                </span>
+                <span class="font-mono tabular-nums font-semibold ${sev.textClass}">
+                  ${escapeHtml(sev.label)} · ${hazard.severityScore.toFixed(1)}/10
+                </span>
+              </div>
+
+              <p class="text-xs text-slate-600 leading-relaxed">${escapeHtml(hazard.description)}</p>
+
+              <div class="text-[11px] text-slate-500 flex items-center justify-between border-t border-slate-100 pt-2">
+                <span>${escapeHtml(hazard.ward)}</span>
+                <span class="font-mono tabular-nums">${escapeHtml(hazard.timestamp)}</span>
+              </div>
+
+              <div class="space-y-1.5">
+                <div class="flex items-center justify-between text-[11px]">
+                  <span class="text-slate-600 font-medium">Community Verification</span>
+                  <span class="font-mono tabular-nums font-semibold text-slate-800">${hazard.confirmations} / ${VERIFICATION_THRESHOLD}</span>
+                </div>
+                <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                  <div class="h-full bg-[#2563EB] transition-all duration-200" style="width: ${progressPct}%"></div>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2 pt-1">
+                <button
+                  id="detailUpvoteBtn"
+                  type="button"
+                  class="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[38px] rounded-lg text-xs font-semibold transition-colors ${
+                    hazard.upvotedByUser
+                      ? 'bg-emerald-50 text-[#059669] border border-emerald-200'
+                      : 'bg-[#2563EB] hover:bg-blue-700 text-white'
+                  }"
+                >
+                  <i data-lucide="thumbs-up" class="w-3.5 h-3.5"></i>
+                  <span>${hazard.upvotedByUser ? 'Confirmed' : 'Confirm Hazard'} (${hazard.confirmations})</span>
+                </button>
+                ${
+                  hazard.status === 'reported' || hazard.status === 'verified'
+                    ? `<button
+                        id="detailForwardBtn"
+                        type="button"
+                        class="px-2.5 py-2 min-h-[38px] rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-xs font-semibold text-[#B45309] whitespace-nowrap"
+                      >
+                        Escalate
+                      </button>`
+                    : ''
+                }
+                ${
+                  hazard.status !== 'resolved'
+                    ? `<button
+                        id="detailResolveBtn"
+                        type="button"
+                        class="px-2.5 py-2 min-h-[38px] rounded-lg border border-slate-200 hover:bg-slate-100 text-xs font-medium text-slate-700 whitespace-nowrap"
+                      >
+                        Resolve
+                      </button>`
+                    : `<button
+                        id="detailReopenBtn"
+                        type="button"
+                        class="px-2.5 py-2 min-h-[38px] rounded-lg border border-slate-200 hover:bg-slate-100 text-xs font-medium text-slate-700 whitespace-nowrap"
+                      >
+                        Reopen
+                      </button>`
+                }
+              </div>
+            </div>
+          `;
+
+          document.getElementById('closeDetailCardBtn')?.addEventListener('click', () => {
+            state.selectedHazardId = null;
+            renderMapPins();
+            renderDetailCard();
+            renderFeed();
+          });
+          document.getElementById('detailUpvoteBtn')?.addEventListener('click', () => {
+            confirmHazard(hazard.id);
+          });
+          document.getElementById('detailForwardBtn')?.addEventListener('click', () => {
+            triageHazard(hazard.id, 'forwarded');
+          });
+          document.getElementById('detailResolveBtn')?.addEventListener('click', () => {
+            triageHazard(hazard.id, 'resolved');
+          });
+          document.getElementById('detailReopenBtn')?.addEventListener('click', () => {
+            triageHazard(hazard.id, 'reported');
+          });
+
+          refreshIcons();
+        }
+
+        // ------------------------------------------------------------------
+        // Live Community Feed
+        // ------------------------------------------------------------------
+        function renderFeed() {
+          const hazards = getFilteredHazards();
+          els.feedCountLabel.textContent = hazards.length;
+
+          if (hazards.length === 0) {
+            els.hazardFeedList.innerHTML = `
+              <div class="p-8 text-center space-y-3">
+                <div class="w-10 h-10 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+                  <i data-lucide="search-x" class="w-5 h-5"></i>
+                </div>
+                <div>
+                  <h3 class="font-display font-semibold text-sm text-slate-900">No matching hazards</h3>
+                  <p class="text-xs text-slate-500 mt-1">Adjust your search keyword or active filter to view community reports.</p>
+                </div>
+                <button
+                  id="emptyResetBtn"
+                  type="button"
+                  class="px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"
+                >
+                  Reset Filters
+                </button>
+              </div>
+            `;
+            document.getElementById('emptyResetBtn')?.addEventListener('click', () => {
+              state.searchQuery = '';
+              els.feedSearchInput.value = '';
+              setFilter('all');
+            });
+            refreshIcons();
+            return;
+          }
+
+          els.hazardFeedList.innerHTML = hazards
+            .map((h) => {
+              const cat = CATEGORIES[h.category] || CATEGORIES.pothole;
+              const sev = SEVERITY_META[h.severity] || SEVERITY_META.medium;
+              const st = STATUS_META[h.status] || STATUS_META.reported;
+              const isSelected = h.id === state.selectedHazardId;
+
+              return `
+                <article
+                  data-id="${h.id}"
+                  class="feed-card p-4 transition-colors cursor-pointer ${
+                    isSelected ? 'bg-blue-50/50' : 'bg-white hover:bg-slate-50'
+                  }"
+                >
+                  <div class="flex items-center justify-between gap-2 text-xs mb-1">
+                    <span class="inline-flex items-center gap-1.5 font-medium text-slate-600 truncate">
+                      <i data-lucide="${cat.icon}" class="w-3.5 h-3.5 ${sev.textClass} shrink-0"></i>
+                      <span class="${sev.textClass} font-semibold">${escapeHtml(sev.label)}</span>
+                      <span class="text-slate-300" aria-hidden="true">·</span>
+                      <span class="truncate">${escapeHtml(cat.shortLabel)}</span>
+                    </span>
+                    <span class="font-mono tabular-nums text-[11px] text-slate-400 shrink-0">${escapeHtml(h.timestamp)}</span>
+                  </div>
+
+                  <h3 class="font-display font-semibold text-sm text-slate-900 leading-snug">${escapeHtml(h.title)}</h3>
+                  <p class="text-xs text-slate-500 mt-1 truncate">${escapeHtml(h.location)}</p>
+
+                  <div class="mt-3 flex items-center justify-between gap-2">
+                    <span class="inline-flex items-center gap-1 text-[11px] font-medium ${st.textClass}">
+                      <i data-lucide="${st.icon}" class="w-3.5 h-3.5 shrink-0"></i>
+                      <span>${escapeHtml(st.label)}</span>
+                    </span>
+
+                    <div class="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        data-upvote-id="${h.id}"
+                        class="feed-upvote-btn inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[32px] rounded-md border text-xs font-semibold transition-colors ${
+                          h.upvotedByUser
+                            ? 'bg-emerald-50 border-emerald-200 text-[#059669]'
+                            : 'bg-white border-slate-200 hover:border-[#2563EB] hover:text-[#2563EB] text-slate-700'
+                        }"
+                      >
+                        <i data-lucide="thumbs-up" class="w-3 h-3"></i>
+                        <span class="font-mono tabular-nums">${h.confirmations}</span>
+                      </button>
+                      ${
+                        h.status === 'verified'
+                          ? `<button
+                              type="button"
+                              data-forward-id="${h.id}"
+                              title="Forward to BBMP Civic Body"
+                              class="feed-forward-btn px-2 py-1.5 min-h-[32px] rounded-md border border-slate-200 hover:bg-slate-100 text-[11px] font-medium text-slate-600"
+                            >
+                              Escalate
+                            </button>`
+                          : ''
+                      }
+                    </div>
+                  </div>
+                </article>
+              `;
+            })
+            .join('');
+
+          els.hazardFeedList.querySelectorAll('.feed-card').forEach((card) => {
+            card.addEventListener('click', (e) => {
+              if (e.target.closest('button')) return;
+              state.selectedHazardId = card.dataset.id;
+              renderMapPins();
+              renderDetailCard();
+              renderFeed();
+              if (state.googleMap) {
+                const h = state.hazards.find((item) => item.id === card.dataset.id);
+                if (h) state.googleMap.panTo({ lat: h.lat, lng: h.lng });
+              }
+            });
+          });
+
+          els.hazardFeedList.querySelectorAll('.feed-upvote-btn').forEach((btn) => {
+            btn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              confirmHazard(btn.dataset.upvoteId);
+            });
+          });
+
+          els.hazardFeedList.querySelectorAll('.feed-forward-btn').forEach((btn) => {
+            btn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              triageHazard(btn.dataset.forwardId, 'forwarded');
+            });
+          });
+
+          refreshIcons();
+        }
+
+        // ------------------------------------------------------------------
+        // Upvote / Verification & Triage Actions
+        // ------------------------------------------------------------------
+        function confirmHazard(id) {
+          const hazard = state.hazards.find((h) => h.id === id);
+          if (!hazard) return;
+
+          if (hazard.upvotedByUser) {
+            hazard.upvotedByUser = false;
+            hazard.confirmations = Math.max(1, hazard.confirmations - 1);
+            showToast(`Removed confirmation for ${hazard.id}.`, 'info');
+          } else {
+            hazard.upvotedByUser = true;
+            hazard.confirmations += 1;
+            if (hazard.status === 'reported' && hazard.confirmations >= VERIFICATION_THRESHOLD) {
+              hazard.status = 'verified';
+              showToast(`${hazard.id} reached ${VERIFICATION_THRESHOLD} confirmations and is now Community Verified.`, 'success');
+            } else {
+              showToast(`Confirmation recorded (${hazard.confirmations} total).`, 'success');
+            }
+          }
+
+          renderMapPins();
+          renderDetailCard();
+          renderFeed();
+          renderRoutes();
+          if (state.activeView === 'analytics') renderAnalytics();
+        }
+
+        function triageHazard(id, nextStatus) {
+          const hazard = state.hazards.find((h) => h.id === id);
+          if (!hazard) return;
+          hazard.status = nextStatus;
+
+          if (nextStatus === 'forwarded') {
+            showToast(`${hazard.id} forwarded to BBMP Mahadevapura division.`, 'warning');
+          } else if (nextStatus === 'resolved') {
+            showToast(`${hazard.id} marked as Resolved.`, 'success');
+          } else if (nextStatus === 'reported') {
+            showToast(`${hazard.id} reopened for community verification.`, 'info');
+          }
+
+          renderMapPins();
+          renderDetailCard();
+          renderFeed();
+          renderRoutes();
+          if (state.activeView === 'analytics') renderAnalytics();
+        }
+
+        // ------------------------------------------------------------------
+        // 3-Step Report Modal Flow
+        // ------------------------------------------------------------------
+        function renderCategoryOptions() {
+          els.categoryOptionsGrid.innerHTML = Object.values(CATEGORIES)
+            .map((cat) => {
+              const selected = state.draft.category === cat.id;
+              return `
+                <button
+                  type="button"
+                  data-cat="${cat.id}"
+                  class="cat-option flex items-center gap-2.5 p-3 rounded-lg border text-left transition-colors ${
+                    selected
+                      ? 'border-[#2563EB] bg-blue-50/50 text-slate-900'
+                      : 'border-slate-200 bg-white hover:border-slate-300 text-slate-700'
+                  }"
+                >
+                  <span class="w-8 h-8 rounded-md flex items-center justify-center shrink-0 ${
+                    selected ? 'bg-[#2563EB] text-white' : 'bg-slate-100 text-slate-600'
+                  }">
+                    <i data-lucide="${cat.icon}" class="w-4 h-4"></i>
+                  </span>
+                  <span class="text-xs font-semibold leading-snug">${escapeHtml(cat.label)}</span>
+                </button>
+              `;
+            })
+            .join('');
+
+          els.categoryOptionsGrid.querySelectorAll('.cat-option').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              state.draft.category = btn.dataset.cat;
+              if (!state.draft.customPhotoName) {
+                state.draft.image = CATEGORIES[state.draft.category].defaultImage;
+                els.formPhotoPreview.src = state.draft.image;
+              }
+              renderCategoryOptions();
+            });
+          });
+          refreshIcons();
+        }
+
+        function updateSeverityUI() {
+          els.severityOptionsGrid.querySelectorAll('.sev-option').forEach((btn) => {
+            const sev = btn.dataset.severity;
+            const selected = state.draft.severity === sev;
+            const activeRing =
+              sev === 'critical'
+                ? 'border-[#DC2626] bg-red-50/50'
+                : sev === 'medium'
+                ? 'border-[#F59E0B] bg-amber-50/50'
+                : 'border-[#2563EB] bg-blue-50/50';
+            btn.className = `sev-option p-3 rounded-lg border text-left transition-colors ${
+              selected ? activeRing : 'border-slate-200 hover:border-slate-300'
+            }`;
+          });
+        }
+
+        function openReportModal(step = 1) {
+          state.reportStep = step;
+          els.reportModalBackdrop.classList.remove('hidden');
+          syncReportStepUI();
+        }
+
+        function closeReportModal() {
+          els.reportModalBackdrop.classList.add('hidden');
+        }
+
+        function syncReportStepUI() {
+          const s = state.reportStep;
+          els.reportStep1.classList.toggle('hidden', s !== 1);
+          els.reportStep2.classList.toggle('hidden', s !== 2);
+          els.reportStep3.classList.toggle('hidden', s !== 3);
+
+          els.stepBar1.className = `h-1.5 rounded-full ${s >= 1 ? 'bg-[#2563EB]' : 'bg-slate-200'}`;
+          els.stepBar2.className = `h-1.5 rounded-full ${s >= 2 ? 'bg-[#2563EB]' : 'bg-slate-200'}`;
+          els.stepBar3.className = `h-1.5 rounded-full ${s >= 3 ? 'bg-[#2563EB]' : 'bg-slate-200'}`;
+
+          els.reportBackBtn.classList.toggle('hidden', s === 1);
+
+          if (s === 1) {
+            els.reportStepSubtitle.textContent = 'Step 1 of 3 · Select category and severity';
+            els.reportNextBtn.textContent = 'Continue';
+          } else if (s === 2) {
+            els.reportStepSubtitle.textContent = 'Step 2 of 3 · Pin location and attach evidence';
+            els.reportNextBtn.textContent = 'Review Report';
+            els.formLatDisplay.textContent = `${state.draft.lat.toFixed(4)}° N`;
+            els.formLngDisplay.textContent = `${state.draft.lng.toFixed(4)}° E`;
+            els.formPhotoPreview.src = state.draft.image;
+          } else {
+            els.reportStepSubtitle.textContent = 'Step 3 of 3 · Review and publish to live map';
+            els.reportNextBtn.textContent = 'Submit Hazard Report';
+
+            const cat = CATEGORIES[state.draft.category];
+            const sev = SEVERITY_META[state.draft.severity];
+            const title = state.draft.title.trim() || `${cat.shortLabel} hazard reported near ${inferStreetFromCoords(state.draft.x, state.draft.y)}`;
+            const loc = state.draft.location.trim() || inferStreetFromCoords(state.draft.x, state.draft.y);
+            const desc = state.draft.description.trim() || 'Community hazard flagged for rider & pedestrian caution.';
+
+            els.reviewMetaLine.textContent = `${cat.label} · ${sev.label} Severity`;
+            els.reviewTitle.textContent = title;
+            els.reviewLocation.textContent = loc;
+            els.reviewGps.textContent = `${state.draft.lat.toFixed(4)}° N, ${state.draft.lng.toFixed(4)}° E`;
+            els.reviewDesc.textContent = desc;
+            els.reviewPhoto.src = state.draft.image;
+          }
+          refreshIcons();
+        }
+
+        function submitHazardReport() {
+          const cat = CATEGORIES[state.draft.category];
+          const sevScore =
+            state.draft.severity === 'critical' ? 9.0 : state.draft.severity === 'medium' ? 6.8 : 4.2;
+          const nextNum = 1041 + state.hazards.length;
+          const defaultLoc = inferStreetFromCoords(state.draft.x, state.draft.y);
+          const loc = state.draft.location.trim() || defaultLoc;
+          const title = state.draft.title.trim() || `${cat.shortLabel} hazard at ${loc.split(',')[0]}`;
+          const desc =
+            state.draft.description.trim() || 'Newly reported community hazard awaiting neighborhood verification.';
+
+          const newHazard = {
+            id: `HZ-${nextNum}`,
+            title,
+            category: state.draft.category,
+            severity: state.draft.severity,
+            severityScore: sevScore,
+            location: loc,
+            ward: inferWardFromCoords(state.draft.x, state.draft.y),
+            lat: state.draft.lat,
+            lng: state.draft.lng,
+            x: state.draft.x,
+            y: state.draft.y,
+            timestamp: 'Just now',
+            createdOrder: 100 + state.hazards.length + 1,
+            reporter: 'You (Citizen)',
+            confirmations: 1,
+            upvotedByUser: true,
+            status: 'reported',
+            description: desc,
+            image: state.draft.image,
+          };
+
+          state.hazards.unshift(newHazard);
+          state.selectedHazardId = newHazard.id;
+          state.draft.hasPinnedDraft = false;
+          closeReportModal();
+          setActiveView('map');
+          if (state.activeFilter !== 'all') {
+            setFilter('all');
+          } else {
+            renderMapPins();
+            renderDetailCard();
+            renderFeed();
+          }
+          renderRoutes();
+          if (state.googleMap) {
+            state.googleMap.panTo({ lat: newHazard.lat, lng: newHazard.lng });
+            syncGoogleMapOverlays();
+          }
+          showToast(`Hazard ${newHazard.id} published to the live community map.`, 'success');
+
+          // Reset draft fields for next report
+          state.draft.title = '';
+          state.draft.location = '';
+          state.draft.description = '';
+          state.draft.customPhotoName = '';
+          els.formTitleInput.value = '';
+          els.formLocationInput.value = '';
+          els.formDescInput.value = '';
+          els.formPhotoCaption.textContent = 'Matched category field photo attached';
+        }
+
+        function enterMapPickMode() {
+          state.isPickingOnMap = true;
+          closeReportModal();
+          setActiveView('map');
+          els.mapPickBanner.classList.remove('hidden');
+          els.corridorSvg.style.cursor = 'crosshair';
+          if (state.googleMap) state.googleMap.setOptions({ draggableCursor: 'crosshair' });
+        }
+
+        function exitMapPickMode() {
+          state.isPickingOnMap = false;
+          els.mapPickBanner.classList.add('hidden');
+          els.corridorSvg.style.cursor = 'default';
+          if (state.googleMap) state.googleMap.setOptions({ draggableCursor: null });
+        }
+
+        function pinCurrentLocationWithGeolocation() {
+          if (!navigator.geolocation) {
+            els.geolocationStatusText.textContent =
+              'Browser Geolocation is not supported here. Use "Click on Map" or "Corridor GPS" instead.';
+            els.geolocationStatusText.className = 'text-[11px] text-[#B45309] mt-1.5';
+            showToast('Browser Geolocation API is unavailable.', 'warning');
+            return;
+          }
+
+          els.pinLocationBtn.disabled = true;
+          els.pinLocationBtnLabel.textContent = 'Locating...';
+          els.geolocationStatusText.textContent = 'Requesting current GPS coordinates from your browser...';
+          els.geolocationStatusText.className = 'text-[11px] text-[#2563EB] mt-1.5';
+
+          navigator.geolocation.getCurrentPosition(
+            (position) => {
+              const lat = Number(position.coords.latitude.toFixed(4));
+              const lng = Number(position.coords.longitude.toFixed(4));
+              const accuracy = Math.round(position.coords.accuracy || 25);
+              const svgPt = latLngToSvg(lat, lng);
+
+              state.draft.lat = lat;
+              state.draft.lng = lng;
+              state.draft.x = svgPt.x;
+              state.draft.y = svgPt.y;
+              state.draft.hasPinnedDraft = true;
+
+              els.formLatDisplay.textContent = `${Math.abs(lat).toFixed(4)}° ${lat >= 0 ? 'N' : 'S'}`;
+              els.formLngDisplay.textContent = `${Math.abs(lng).toFixed(4)}° ${lng >= 0 ? 'E' : 'W'}`;
+
+              if (!els.formLocationInput.value.trim()) {
+                const insideCorridor = lat >= 12.90 && lat <= 12.98 && lng >= 77.64 && lng <= 77.74;
+                const autoLoc = insideCorridor
+                  ? inferStreetFromCoords(svgPt.x, svgPt.y)
+                  : `Current GPS Position (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
+                els.formLocationInput.value = autoLoc;
+                state.draft.location = autoLoc;
+              }
+
+              els.pinLocationBtn.disabled = false;
+              els.pinLocationBtnLabel.textContent = 'Pin Location';
+              els.geolocationStatusText.textContent = `Pinned device coordinates (±${accuracy}m accuracy). Map position updated.`;
+              els.geolocationStatusText.className = 'text-[11px] text-[#059669] font-medium mt-1.5';
+
+              renderMapPins();
+              if (state.googleMap) {
+                state.googleMap.panTo({ lat, lng });
+                state.googleMap.setZoom(16);
+                syncGoogleMapOverlays();
+              }
+              showToast(`Location pinned at ${lat.toFixed(4)}, ${lng.toFixed(4)} (±${accuracy}m).`, 'success');
+            },
+            (err) => {
+              els.pinLocationBtn.disabled = false;
+              els.pinLocationBtnLabel.textContent = 'Pin Location';
+              const reason =
+                err.code === 1
+                  ? 'Location access denied.'
+                  : err.code === 3
+                  ? 'Location request timed out.'
+                  : 'Unable to determine current position.';
+              els.geolocationStatusText.textContent = `${reason} Use "Click on Map" or "Corridor GPS" to set coordinates.`;
+              els.geolocationStatusText.className = 'text-[11px] text-[#B45309] mt-1.5';
+              showToast(`${reason} Try Click on Map or Corridor GPS.`, 'warning');
+            },
+            { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 }
+          );
+        }
+
+        // ------------------------------------------------------------------
+        // Analytics & Civic Brief Export
+        // ------------------------------------------------------------------
+        function renderAnalytics() {
+          const total = state.hazards.length;
+          const verifiedCount = state.hazards.filter(
+            (h) => h.status === 'verified' || h.status === 'forwarded' || h.status === 'resolved'
+          ).length;
+          const verifiedPct = total ? Math.round((verifiedCount / total) * 100) : 0;
+          const criticalActive = state.hazards.filter(
+            (h) => h.severity === 'critical' && h.status !== 'resolved'
+          ).length;
+
+          const kpis = [
+            {
+              label: 'Total Hazards Reported',
+              value: `${total}`,
+              sub: `${criticalActive} critical active right now`,
+            },
+            {
+              label: 'Community Verified',
+              value: `${verifiedPct}%`,
+              sub: `${verifiedCount} of ${total} crossed 5+ upvotes`,
+            },
+            {
+              label: 'Avg. Resolution Time',
+              value: '38 hrs',
+              sub: '14% faster than previous quarter',
+            },
+            {
+              label: 'Active Volunteers',
+              value: '412',
+              sub: 'Marathahalli – Bellandur wards',
+            },
+          ];
+
+          els.analyticsKpiGrid.innerHTML = kpis
+            .map(
+              (k) => `
+                <div class="bg-white border border-slate-200 rounded-xl p-5">
+                  <p class="text-xs font-medium text-slate-500">${escapeHtml(k.label)}</p>
+                  <p class="font-display font-bold text-3xl text-slate-900 tabular-nums mt-2">${escapeHtml(k.value)}</p>
+                  <p class="text-xs text-slate-500 mt-1.5">${escapeHtml(k.sub)}</p>
+                </div>
+              `
+            )
+            .join('');
+
+          // Category Distribution Bars
+          const catCounts = Object.values(CATEGORIES).map((cat) => {
+            const count = state.hazards.filter((h) => h.category === cat.id).length;
+            const pct = total ? Math.round((count / total) * 100) : 0;
+            return { ...cat, count, pct };
+          });
+
+          els.categoryChartContainer.innerHTML = catCounts
+            .map(
+              (c) => `
+                <button type="button" data-cat-label="${escapeHtml(c.label)}" class="analytics-cat-btn w-full text-left space-y-1.5 p-2 -mx-2 rounded-lg hover:bg-slate-50 transition-colors">
+                  <div class="flex items-center justify-between text-xs">
+                    <span class="font-medium text-slate-800">${escapeHtml(c.label)}</span>
+                    <span class="font-mono tabular-nums text-slate-600">${c.count} (${c.pct}%)</span>
+                  </div>
+                  <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                    <div class="h-full bg-[#2563EB] rounded-full transition-all duration-300" style="width: ${c.pct}%"></div>
+                  </div>
+                </button>
+              `
+            )
+            .join('');
+
+          // Ward Safety Scores
+          const wards = [
+            { name: 'Bellandur (Ward 150)', query: 'Bellandur', score: 68, status: 'Needs Lighting Audit', barColor: 'bg-[#F59E0B]', textColor: 'text-[#B45309]' },
+            { name: 'Marathahalli (Ward 85)', query: 'Marathahalli', score: 72, status: 'High Pothole Load', barColor: 'bg-[#F59E0B]', textColor: 'text-[#B45309]' },
+            { name: 'Doddanekundi (Ward 85)', query: 'Ward 85', score: 79, status: 'Moderate Risk', barColor: 'bg-[#2563EB]', textColor: 'text-[#2563EB]' },
+            { name: 'HSR Layout Sector 2 (Ward 174)', query: 'HSR', score: 89, status: 'Good Safety Index', barColor: 'bg-[#10B981]', textColor: 'text-[#059669]' },
+          ];
+
+          els.wardChartContainer.innerHTML = wards
+            .map(
+              (w) => `
+                <button type="button" data-ward-query="${escapeHtml(w.query)}" class="analytics-ward-btn w-full text-left space-y-1.5 p-2 -mx-2 rounded-lg hover:bg-slate-50 transition-colors">
+                  <div class="flex items-center justify-between text-xs gap-2">
+                    <span class="font-medium text-slate-800">${escapeHtml(w.name)}</span>
+                    <span class="font-mono tabular-nums font-semibold ${w.textColor}">${w.score}/100 · ${escapeHtml(w.status)}</span>
+                  </div>
+                  <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                    <div class="h-full ${w.barColor} rounded-full" style="width: ${w.score}%"></div>
+                  </div>
+                </button>
+              `
+            )
+            .join('');
+
+          // Resolution Pipeline
+          const pipeline = [
+            { key: 'reported', filter: 'all', label: 'Reported (Pending)', count: state.hazards.filter((h) => h.status === 'reported').length, color: 'text-slate-700' },
+            { key: 'verified', filter: 'verified', label: 'Community Verified', count: state.hazards.filter((h) => h.status === 'verified').length, color: 'text-[#2563EB]' },
+            { key: 'forwarded', filter: 'verified', label: 'Forwarded to BBMP', count: state.hazards.filter((h) => h.status === 'forwarded').length, color: 'text-[#B45309]' },
+            { key: 'resolved', filter: 'resolved', label: 'Resolved', count: state.hazards.filter((h) => h.status === 'resolved').length, color: 'text-[#059669]' },
+          ];
+
+          els.pipelineContainer.innerHTML = pipeline
+            .map(
+              (p) => `
+                <button type="button" data-pipeline-filter="${p.filter}" class="analytics-pipeline-btn text-left p-4 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 transition-colors">
+                  <p class="text-xs font-medium text-slate-500">${escapeHtml(p.label)}</p>
+                  <p class="font-display font-bold text-2xl tabular-nums mt-1 ${p.color}">${p.count}</p>
+                </button>
+              `
+            )
+            .join('');
+
+          els.categoryChartContainer.querySelectorAll('.analytics-cat-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              state.searchQuery = btn.dataset.catLabel;
+              els.feedSearchInput.value = state.searchQuery;
+              setActiveView('map');
+              setFilter('all');
+            });
+          });
+          els.wardChartContainer.querySelectorAll('.analytics-ward-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              state.searchQuery = btn.dataset.wardQuery;
+              els.feedSearchInput.value = state.searchQuery;
+              setActiveView('map');
+              setFilter('all');
+            });
+          });
+          els.pipelineContainer.querySelectorAll('.analytics-pipeline-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              state.searchQuery = '';
+              els.feedSearchInput.value = '';
+              setActiveView('map');
+              setFilter(btn.dataset.pipelineFilter);
+            });
+          });
+        }
+
+        function buildCivicBriefText() {
+          const total = state.hazards.length;
+          const critical = state.hazards.filter((h) => h.severity === 'critical' && h.status !== 'resolved');
+          const verified = state.hazards.filter((h) => h.status === 'verified' || h.status === 'forwarded');
+          const dateStr = new Date().toISOString().slice(0, 10);
+
+          const lines = [
+            'SAFEROUTE — MUNICIPAL ROAD SAFETY & HAZARD DISPATCH BRIEF',
+            'Corridor: Marathahalli – Bellandur (Wards 85, 150, 174), Bengaluru',
+            `Generated: ${dateStr}`,
+            '------------------------------------------------------------------------',
+            `Total Active & Tracked Reports : ${total}`,
+            `Critical Unresolved Hazards    : ${critical.length}`,
+            `Verified / Escalated Reports   : ${verified.length}`,
+            '------------------------------------------------------------------------',
+            'PRIORITY CRITICAL HAZARDS REQUIRING IMMEDIATE ACTION:',
+            '',
+            ...critical.map(
+              (h, idx) =>
+                `${idx + 1}. [${h.id}] ${h.title}\n   Category: ${CATEGORIES[h.category].label} | Severity: ${h.severityScore}/10\n   Location: ${h.location} (${h.ward})\n   GPS: ${h.lat.toFixed(4)} N, ${h.lng.toFixed(4)} E | Confirmations: ${h.confirmations} | Status: ${STATUS_META[h.status].label}\n`
+            ),
+            '------------------------------------------------------------------------',
+            'Prepared via SafeRoute Community Road Safety Platform.',
+          ];
+          return lines.join('\n');
+        }
+
+        function buildCivicCsv() {
+          const header = 'ID,Title,Category,Severity,Score,Location,Ward,Latitude,Longitude,Confirmations,Status';
+          const rows = state.hazards.map((h) => {
+            const safe = (v) => `"${String(v).replace(/"/g, '""')}"`;
+            return [
+              h.id,
+              safe(h.title),
+              safe(CATEGORIES[h.category].label),
+              h.severity,
+              h.severityScore,
+              safe(h.location),
+              safe(h.ward),
+              h.lat,
+              h.lng,
+              h.confirmations,
+              STATUS_META[h.status].label,
+            ].join(',');
+          });
+          return [header, ...rows].join('\n');
+        }
+
+        function triggerDownload(filename, content, mimeType) {
+          const blob = new Blob([content], { type: mimeType });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+        }
+
+        // ------------------------------------------------------------------
+        // Event Wiring
+        // ------------------------------------------------------------------
+        function syncMapToolbarButtons() {
+          els.toggleClusterBtn.className = state.clusterMode
+            ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[34px] rounded-md text-xs font-semibold bg-slate-900 text-white transition-colors whitespace-nowrap shrink-0'
+            : 'inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[34px] rounded-md text-xs font-medium text-slate-700 hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0';
+
+          els.toggleHeatmapBtn.className = state.heatmapMode
+            ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[34px] rounded-md text-xs font-semibold bg-[#DC2626] text-white transition-colors whitespace-nowrap shrink-0'
+            : 'inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[34px] rounded-md text-xs font-medium text-slate-700 hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0';
+        }
+
+        function initEventListeners() {
+          els.tabMapBtn.addEventListener('click', () => setActiveView('map'));
+          els.tabAnalyticsBtn.addEventListener('click', () => setActiveView('analytics'));
+          els.brandResetBtn.addEventListener('click', () => {
+            setActiveView('map');
+            setFilter('all');
+          });
+
+          els.filterBar.querySelectorAll('.filter-btn').forEach((btn) => {
+            btn.addEventListener('click', () => setFilter(btn.dataset.filter));
+          });
+
+          els.feedSearchInput.addEventListener('input', (e) => {
+            state.searchQuery = e.target.value;
+            renderMapPins();
+            renderFeed();
+          });
+
+          els.sortFeedBtn.addEventListener('click', () => {
+            state.sortMode = state.sortMode === 'recent' ? 'severity' : 'recent';
+            els.sortFeedLabel.textContent = state.sortMode === 'recent' ? 'Recent' : 'Severity';
+            renderFeed();
+          });
+
+          els.toggleClusterBtn.addEventListener('click', () => {
+            state.clusterMode = !state.clusterMode;
+            syncMapToolbarButtons();
+            renderMapPins();
+          });
+
+          els.modeGridBtn.addEventListener('click', () => setMapEngine('grid'));
+          els.modeSatelliteBtn.addEventListener('click', () => setMapEngine('satellite'));
+          els.modeGoogleBtn.addEventListener('click', () => setMapEngine('google'));
+          els.dismissGoogleNoticeBtn.addEventListener('click', () => {
+            els.googleMapNotice.classList.add('hidden');
+          });
+
+          els.mapLegendBar?.querySelectorAll('.legend-filter-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              const sev = btn.dataset.legendSeverity;
+              const next = state.legendSeverityFilter === sev ? null : sev;
+              if (next) {
+                state.activeFilter = 'all';
+                els.filterBar.querySelectorAll('.filter-btn').forEach((fBtn) => {
+                  const active = fBtn.dataset.filter === 'all';
+                  fBtn.className = active
+                    ? 'filter-btn px-3 py-1.5 min-h-[34px] text-xs font-medium rounded-md bg-slate-900 text-white transition-colors whitespace-nowrap shrink-0'
+                    : 'filter-btn px-3 py-1.5 min-h-[34px] text-xs font-medium rounded-md bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors whitespace-nowrap shrink-0';
+                });
+              }
+              state.legendSeverityFilter = next;
+              syncLegendButtons();
+              renderMapPins();
+              renderFeed();
+              renderDetailCard();
+            });
+          });
+
+          els.toggleHeatmapBtn.addEventListener('click', () => {
+            state.heatmapMode = !state.heatmapMode;
+            syncMapToolbarButtons();
+            renderHeatmap();
+            if (state.googleMap) syncGoogleMapOverlays();
+          });
+
+          els.zoomInBtn.addEventListener('click', () => {
+            if (!els.googleMapContainer.classList.contains('hidden') && state.googleMap) {
+              state.googleMap.setZoom(Math.min(18, (state.googleMap.getZoom() || 14) + 1));
+            } else {
+              state.zoom = Math.min(1.6, Number((state.zoom + 0.15).toFixed(2)));
+              applyZoomTransform();
+            }
+          });
+          els.zoomOutBtn.addEventListener('click', () => {
+            if (!els.googleMapContainer.classList.contains('hidden') && state.googleMap) {
+              state.googleMap.setZoom(Math.max(11, (state.googleMap.getZoom() || 14) - 1));
+            } else {
+              state.zoom = Math.max(0.85, Number((state.zoom - 0.15).toFixed(2)));
+              applyZoomTransform();
+            }
+          });
+          els.resetZoomBtn.addEventListener('click', () => {
+            state.zoom = 1;
+            applyZoomTransform();
+            if (state.googleMap) {
+              state.googleMap.setZoom(14);
+              state.googleMap.panTo({ lat: 12.9415, lng: 77.6925 });
+            }
+          });
+
+          // SVG Click handler for Map Pick Mode
+          els.corridorSvg.addEventListener('click', (e) => {
+            if (!state.isPickingOnMap) return;
+            const rect = els.corridorSvg.getBoundingClientRect();
+            const normX = ((e.clientX - rect.left) / rect.width) * 1000;
+            const normY = ((e.clientY - rect.top) / rect.height) * 680;
+            const cx = 500;
+            const cy = 340;
+            const svgX = Math.max(40, Math.min(960, Math.round((normX - cx) / state.zoom + cx)));
+            const svgY = Math.max(40, Math.min(640, Math.round((normY - cy) / state.zoom + cy)));
+            const gps = svgToLatLng(svgX, svgY);
+
+            state.draft.x = svgX;
+            state.draft.y = svgY;
+            state.draft.lat = gps.lat;
+            state.draft.lng = gps.lng;
+            state.draft.hasPinnedDraft = true;
+            if (!state.draft.location.trim()) {
+              els.formLocationInput.value = inferStreetFromCoords(svgX, svgY);
+              state.draft.location = els.formLocationInput.value;
+            }
+
+            exitMapPickMode();
+            openReportModal(2);
+            showToast(`Pinned location at ${gps.lat.toFixed(4)}° N, ${gps.lng.toFixed(4)}° E`, 'info');
+          });
+
+          els.cancelMapPickBtn.addEventListener('click', () => {
+            exitMapPickMode();
+            openReportModal(2);
+          });
+
+          // Safe Route Finder selectors, Swap & Quick Presets
+          els.routeFrom.addEventListener('change', (e) => {
+            state.routeFrom = e.target.value;
+            renderRoutes();
+          });
+          els.routeTo.addEventListener('change', (e) => {
+            state.routeTo = e.target.value;
+            renderRoutes();
+          });
+          els.swapRouteBtn.addEventListener('click', () => {
+            const prevFrom = state.routeFrom;
+            state.routeFrom = state.routeTo;
+            state.routeTo = prevFrom;
+            els.routeFrom.value = state.routeFrom;
+            els.routeTo.value = state.routeTo;
+            renderRoutes();
+          });
+          document.querySelectorAll('.route-preset-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              const [fromKey, toKey] = (btn.dataset.preset || '').split(':');
+              if (!fromKey || !toKey) return;
+              state.routeFrom = fromKey;
+              state.routeTo = toKey;
+              els.routeFrom.value = fromKey;
+              els.routeTo.value = toKey;
+              renderRoutes();
+            });
+          });
+          els.toggleRoutePanelBtn.addEventListener('click', () => {
+            const isHidden = els.routePanelBody.classList.toggle('hidden');
+            els.toggleRoutePanelBtn.textContent = isHidden ? 'Show' : 'Hide';
+            els.toggleRoutePanelBtn.setAttribute('aria-expanded', String(!isHidden));
+          });
+
+          document.addEventListener('keydown', (e) => {
+            if (e.key !== 'Escape') return;
+            if (state.isPickingOnMap) {
+              exitMapPickMode();
+              openReportModal(2);
+            } else if (!els.reportModalBackdrop.classList.contains('hidden')) {
+              closeReportModal();
+            } else if (!els.exportModalBackdrop.classList.contains('hidden')) {
+              els.exportModalBackdrop.classList.add('hidden');
+            }
+          });
+
+          // Report Hazard Modal
+          els.openReportModalBtn.addEventListener('click', () => openReportModal(1));
+          els.closeReportModalBtn.addEventListener('click', closeReportModal);
+          els.reportModalBackdrop.addEventListener('click', (e) => {
+            if (e.target === els.reportModalBackdrop) closeReportModal();
+          });
+
+          els.severityOptionsGrid.querySelectorAll('.sev-option').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              state.draft.severity = btn.dataset.severity;
+              updateSeverityUI();
+            });
+          });
+
+          els.pinLocationBtn.addEventListener('click', pinCurrentLocationWithGeolocation);
+
+          els.autoDetectGpsBtn.addEventListener('click', () => {
+            const rx = Math.round(320 + Math.random() * 440);
+            const ry = Math.round(130 + Math.random() * 420);
+            const gps = svgToLatLng(rx, ry);
+            state.draft.x = rx;
+            state.draft.y = ry;
+            state.draft.lat = gps.lat;
+            state.draft.lng = gps.lng;
+            state.draft.hasPinnedDraft = true;
+            els.formLatDisplay.textContent = `${gps.lat.toFixed(4)}° N`;
+            els.formLngDisplay.textContent = `${gps.lng.toFixed(4)}° E`;
+            els.formLocationInput.value = inferStreetFromCoords(rx, ry);
+            state.draft.location = els.formLocationInput.value;
+            els.geolocationStatusText.textContent = 'Simulated corridor GPS coordinates filled.';
+            els.geolocationStatusText.className = 'text-[11px] text-slate-600 mt-1.5';
+            renderMapPins();
+            showToast('Simulated GPS coordinates updated for corridor.', 'info');
+          });
+
+          els.pickOnMapBtn.addEventListener('click', enterMapPickMode);
+
+          els.formTitleInput.addEventListener('input', (e) => (state.draft.title = e.target.value));
+          els.formLocationInput.addEventListener('input', (e) => (state.draft.location = e.target.value));
+          els.formDescInput.addEventListener('input', (e) => (state.draft.description = e.target.value));
+
+          els.formPhotoInput.addEventListener('change', (e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+              state.draft.image = ev.target.result;
+              state.draft.customPhotoName = file.name;
+              els.formPhotoPreview.src = state.draft.image;
+              els.formPhotoCaption.textContent = `Uploaded: ${file.name}`;
+            };
+            reader.readAsDataURL(file);
+          });
+
+          els.reportBackBtn.addEventListener('click', () => {
+            if (state.reportStep > 1) {
+              state.reportStep -= 1;
+              syncReportStepUI();
+            }
+          });
+
+          els.reportNextBtn.addEventListener('click', () => {
+            if (state.reportStep < 3) {
+              state.reportStep += 1;
+              syncReportStepUI();
+            } else {
+              submitHazardReport();
+            }
+          });
+
+          // Export Modal
+          els.exportCivicReportBtn.addEventListener('click', () => {
+            els.exportBriefPreview.textContent = buildCivicBriefText();
+            els.exportModalBackdrop.classList.remove('hidden');
+          });
+          els.closeExportModalBtn.addEventListener('click', () => {
+            els.exportModalBackdrop.classList.add('hidden');
+          });
+          els.exportModalBackdrop.addEventListener('click', (e) => {
+            if (e.target === els.exportModalBackdrop) els.exportModalBackdrop.classList.add('hidden');
+          });
+
+          els.copyBriefBtn.addEventListener('click', async () => {
+            try {
+              await navigator.clipboard.writeText(buildCivicBriefText());
+              showToast('Civic brief copied to clipboard.', 'success');
+            } catch {
+              showToast('Clipboard blocked; use Download Brief instead.', 'warning');
+            }
+          });
+          els.downloadTxtBtn.addEventListener('click', () => {
+            triggerDownload('saferoute-bengaluru-civic-brief.txt', buildCivicBriefText(), 'text/plain;charset=utf-8');
+            showToast('Downloaded civic dispatch brief (.txt).', 'success');
+          });
+          els.downloadCsvBtn.addEventListener('click', () => {
+            triggerDownload('saferoute-bengaluru-hazards.csv', buildCivicCsv(), 'text/csv;charset=utf-8');
+            showToast('Downloaded hazard dataset (.csv).', 'success');
+          });
+        }
+
+        // ------------------------------------------------------------------
+        // Boot
+        // ------------------------------------------------------------------
+        renderCategoryOptions();
+        updateSeverityUI();
+        syncMapToolbarButtons();
+        syncMapEngineUI();
+        syncLegendButtons();
+        renderMapPins();
+        renderRoutes();
+        renderDetailCard();
+        renderFeed();
+        initEventListeners();
+        refreshIcons();
+      })();
+    </script>
+  </body>
+</html>
